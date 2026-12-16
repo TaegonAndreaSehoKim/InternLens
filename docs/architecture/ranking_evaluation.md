@@ -1,21 +1,42 @@
 # Ranking evaluation
 
-`scripts/evaluate_ranking.py` evaluates the versioned fixture in `tests/fixtures/ranking_benchmark.json`. Candidate profiles, posting dates, evaluation time, relevance grades, and explicit eligibility labels are fixed in the fixture. The fixture contains 15 synthetic postings and 60 candidate/job judgments across software engineering, data/ML, marketing, and finance.
+Use the labeled benchmark to detect regressions in [ranking logic](ranking_logic.md). Use the live report to inspect the actual jobs visible to different profiles. Run these PowerShell commands from the repository root after [local setup](../development/local_workflows.md).
 
-These are hand-authored regression examples, not independently human-reviewed real ATS labels. Passing the fixture demonstrates those scenarios remain intact; it does not establish production precision or generalization. Keep this distinction when reporting scores. Extend it with reviewed ATS examples and additional candidate constraints before treating it as a quality estimate.
+## Check the labeled benchmark
 
-The evaluator uses the same baseline scorer and output filters as CLI/API shortlists, with `eligible_only=True`, `applyable_only=True`, and `top_k=2`. A grade of 2 or 3 counts as relevant. Grades are 0 (unsuitable), 1 (adjacent), 2 (relevant), and 3 (strongly relevant). Eligibility labels cover explicit constraints supported by the current scorer, including required PhD conditions, sponsorship restrictions, and non-internship/senior positions.
+```powershell
+.\.venv\Scripts\python.exe scripts\evaluate_ranking.py --check
+```
 
-| Metric | Definition |
-| --- | --- |
-| Precision@k | Relevant returned jobs divided by k; missing results contribute zero. |
-| nDCG@k | Discounted graded relevance with gain `2^grade - 1`, divided by ideal relevance over expected-eligible jobs. |
-| Eligibility accuracy | Correct blocked/unblocked decisions across all labeled jobs, including jobs filtered out of the shortlist. |
-| Blocked shortlist rate | Returned jobs labeled ineligible divided by the number returned. |
-| Non-internship shortlist rate | Returned jobs labeled non-internships divided by the number returned. |
+[`scripts/evaluate_ranking.py`](../../scripts/evaluate_ranking.py) reads [`internlens-curated-v1`](../../tests/fixtures/ranking_benchmark.json) by default. Its 15 synthetic jobs and four profiles give 60 judgments across software engineering, data and machine learning, marketing and finance. The fixture fixes the evaluation clock, posting dates, candidate profiles, eligibility labels and relevance grades. These hand-authored examples measure regression behavior. Estimating precision on real boards requires independently reviewed ATS examples.
 
-An empty shortlist has zero precision and nDCG; its leakage rates are zero. Every candidate/job pair must be labeled, and the ranker must return each input job exactly once. Invalid fixtures fail validation instead of silently reducing the denominator.
+[The evaluator](../../src/ranking/evaluation.py) scores each profile with `rank_jobs` at the fixture time. It checks blockers across every job, then applies `eligible_only=True` and `applyable_only=True` and takes the first two results. It runs without feedback, stored actions or similar-result suppression. Grades range from 0 (unsuitable) through 1 (adjacent), 2 (relevant) and 3 (strongly relevant).
 
-Thresholds live in the fixture and are checked for every profile independently. Macro averages are also reported, but cannot mask a failing profile. `--check` exits nonzero on any failure and runs in the backend GitHub Actions job. The latest local fixture run had Precision@2, nDCG@2, and eligibility accuracy of 1.0, with both leakage rates at 0.0.
+| Metric | Calculation | Required for each profile |
+| --- | --- | ---: |
+| Precision@2 | Returned jobs graded 2 or 3 divided by 2. Empty slots contribute zero. | 1.00 |
+| nDCG@2 | Discounted gain `(2^grade − 1) / log2(rank + 1)` summed over the first two results and divided by the ideal gain over eligible jobs. | ≥ 0.90 |
+| Eligibility accuracy | Fraction of all jobs whose blocker presence agrees with the profile's ineligible IDs. | 1.00 |
+| Blocked shortlist rate | Fraction of returned jobs labeled ineligible for the profile. | 0.00 |
+| Non-internship shortlist rate | Fraction of returned jobs labeled as non-internships. | 0.00 |
 
-`scripts/generate_ranking_quality_report.py` remains useful for inspecting a live corpus across representative profiles. That unlabeled report is a sanity check and does not supply the metric labels used here.
+An empty shortlist receives zero for precision, nDCG and both shortlist rates. The evaluator also returns zero nDCG if ideal gain is zero.
+
+The console shows the mean of each metric across profiles and lists individual threshold failures. `--check` causes a nonzero exit when **any profile** misses a threshold, including in [GitHub Actions](../../.github/workflows/python-tests.yml). Add `--output-file outputs/ranking_benchmark.json` to inspect `profiles[].shortlist_job_ids`, `profiles[].eligibility_errors` and `failures`. The CLI writes the requested report before exiting on a threshold failure.
+
+To evaluate another fixture, supply `--benchmark path/to/fixture.json`. Give each job a unique ID and an explicit Boolean `is_internship`. For each profile, grade every job and list only known IDs in `ineligible_job_ids`. Supply a timezone-aware `evaluated_at`, a positive integer `top_k` and all five thresholds. Validation also checks that each job appears exactly once in the ranking. [Regression tests](../../tests/test_ranking_evaluation.py) cover malformed inputs, incorrect blockers, empty shortlists and failure reporting.
+
+## Inspect a refreshed corpus
+
+After a [successful refresh](source_acquisition_strategy.md), point the report at the published jobs explicitly. The script's default remains `data/processed/jobs`. Use `data/sample_jobs` for an offline check.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\generate_ranking_quality_report.py --jobs-dir data/acquired/jobs --top-k 20
+```
+
+[The report generator](../../scripts/generate_ranking_quality_report.py) ranks active jobs for four built-in profiles at the current time. It counts actions across the full ranking and includes the first `top_k` jobs per profile, including `Skip` if it falls within that range. It uses the baseline without feedback.
+
+- `outputs/ranking_quality_report.md` shows actions, scores, titles, locations, matches and gaps. Use `--output-file` to change the path.
+- `outputs/ranking_quality_report.json` adds reasons, blockers and component values. Use `--json-output-file` to change this path.
+
+Check unusually broad matches, unexpected blockers and missing skills against the original posting. To compare scoring changes, hold the input snapshot fixed and account for changes in posting age or expiry. This report contains no relevance labels, so it cannot calculate the benchmark metrics.

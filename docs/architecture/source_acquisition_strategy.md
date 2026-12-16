@@ -1,466 +1,147 @@
-# Source Acquisition Strategy
+# Acquiring and refreshing internships
 
-## Goal
+[The refresh command](../../scripts/refresh_job_corpus.py) combines reviewed boards with employers discovered in a public directory. It fetches current postings from the employer's applicant tracking system (ATS), checks eligibility for the corpus, and publishes a complete snapshot after validation. [Candidate ranking](ranking_logic.md) runs separately, so a verified internship may still be a poor match for an individual profile.
 
-InternLens should evolve from:
+## Choose a workflow
 
-- manually maintained ATS registry entries
-
-to:
-
-- company-centered source discovery
-- validated source management
-- scheduled corpus refresh
-- user-facing recommendation over a curated internal job corpus
-
-The objective is not to crawl every internship posting on the internet.
-The objective is to maintain a high-quality, refreshable internship corpus that is:
-
-- recent
-- relevant
-- deduplicated
-- explainable
-- cheap to maintain
-
----
-
-## Design principle
-
-The most effective long-term strategy is:
-
-1. manage companies, not only ATS tokens
-2. discover likely high-value job sources
-3. validate sources before promoting them into production refresh
-4. prioritize source quality over raw source count
-
-This is a better fit for InternLens than a broad search-engine-style crawler.
-
----
-
-## Recommended source hierarchy
-
-InternLens should collect postings using a layered source strategy.
-
-### Tier 1: direct ATS / company-controlled sources
-
-Examples:
-- Lever public boards
-- Greenhouse public boards
-- other company-hosted ATS pages later
-
-Why this tier matters:
-- best freshness
-- best canonical URLs
-- lowest ambiguity about job ownership
-
-### Tier 2: structured company metadata
-
-Examples:
-- `JobPosting` JSON-LD
-- sitemap job pages
-- machine-readable careers feeds
-
-Why this tier matters:
-- cheaper than brittle HTML parsing
-- often includes cleaner location, date, and apply URL fields
-
-### Tier 3: discovery/search sources
-
-Examples:
-- careers page scanning
-- homepage to careers-page link extraction
-- search-discovered ATS links
-
-Why this tier matters:
-- useful for discovering new sources
-- should feed candidate sources, not automatically become production sources
-
-### Tier 4: operator-curated sources
-
-Examples:
-- manually approved target companies
-- user-requested companies
-- domain-specific internship-heavy companies
-
-Why this tier matters:
-- highest precision
-- excellent for maintaining a practical recommendation corpus
-
----
-
-## Why not “crawl everything”
-
-Trying to gather all Lever and Greenhouse postings globally is not the right system goal.
-
-Problems:
-- there is no clean global board index
-- source discovery cost becomes high very quickly
-- quality drops faster than coverage rises
-- duplicate and irrelevant jobs overwhelm the ranking stage
-- internship recommendation needs quality more than breadth
-
-InternLens should target:
-
-- high-quality company sources
-- internship-heavy companies
-- companies aligned with target roles
-- a corpus that stays useful for real recommendation
-
----
-
-## Company-centered operating model
-
-The long-term system should treat a company as the main entity.
-
-Each company can have:
-- homepage URL
-- careers URL
-- known ATS sources
-- source quality score
-- refresh history
-- validation history
-- source status
-
-That means the system’s primary question becomes:
-
-- “Which company sources should we trust and refresh?”
-
-not:
-
-- “Which ATS tokens happen to be known right now?”
-
----
-
-## Data model proposal
-
-### 1. Company seed record
-
-This is the starting input for discovery.
-
-Suggested fields:
-
-| Field | Type | Description |
+| Goal | Command or option | Effect |
 |---|---|---|
-| company | string | Company display name |
-| homepage_url | string | Company homepage |
-| careers_url | string | Known careers page if available |
-| priority | integer | Relative importance for refresh/discovery |
-| industries | list[string] | Optional company tags |
-| target_roles | list[string] | Role families relevant to InternLens |
-| preferred_regions | list[string] | Optional regional hints |
-| notes | string | Operator notes |
+| Preview the next snapshot | `scripts/refresh_job_corpus.py --dry-run` | Makes live requests and runs all checks in temporary storage. Keeps the published snapshot unchanged. |
+| Refresh all three providers | `scripts/refresh_job_corpus.py` | Publishes to `data/acquired/` if all checks pass. |
+| Skip the public directory | `scripts/refresh_job_corpus.py --discovery-budget 0` | Fetches only active registry boards with the same admission, retention and publication rules. |
+| Review potential permanent additions | [Company seed workflow](#review-and-promote-company-seeds) | Discovers and evaluates Greenhouse and Lever boards separately from scheduled acquisition. |
+| Reproduce the original two-provider workflow | `scripts/refresh_job_corpus.py --registry-only` | Updates individual board folders in `data/processed/jobs/`. |
 
-### 2. Discovered source record
+Run these PowerShell commands from the repository root after [local setup](../development/local_workflows.md). The preview report lets you inspect rejection counts, board failures and coverage before a separate live refresh.
 
-This is a candidate source found during discovery.
-
-Suggested fields:
-
-| Field | Type | Description |
-|---|---|---|
-| company | string | Company name |
-| source_type | string | `lever`, `greenhouse`, `jsonld`, `html`, etc. |
-| source_identifier | string | Board token / site name / source-specific ID |
-| careers_url | string | Parent careers page |
-| discovery_url | string | The exact URL where the source was found |
-| discovered_at | string | Discovery timestamp |
-| discovery_method | string | `careers_page_scan`, `manual`, `search`, etc. |
-| status | string | `candidate`, `validated`, `active`, `inactive`, `rejected` |
-| validation_notes | string | Validation result summary |
-| source_score | number | Overall source quality score |
-| internship_likelihood | number | Estimated internship relevance |
-| internship_signal_examples | list[string] | Example titles that triggered internship-signal detection |
-
-### 3. Active refresh target
-
-This is the production-ready registry entry used by fetch scripts.
-
-Suggested fields:
-
-| Field | Type | Description |
-|---|---|---|
-| source_type | string | `lever` or `greenhouse` |
-| source_identifier | string | Board token or site name |
-| company | string | Company name |
-| active | boolean | Whether refresh should include it |
-| internship_only | boolean | Whether to keep internship filtering on |
-| last_validated_at | string | Latest successful validation timestamp |
-| last_refreshed_at | string | Latest successful refresh timestamp |
-| source_score | number | Source quality score |
-| notes | string | Operational notes |
-
----
-
-## File layout proposal
-
-Suggested additions under `data/source_registry/`:
-
-```text
-data/
-  source_registry/
-    company_seeds.json
-    discovered_sources.json
-    lever_targets.json
-    greenhouse_targets.json
+```powershell
+.\.venv\Scripts\python.exe scripts\refresh_job_corpus.py --dry-run --report-file outputs/corpus_refresh_report.json
+Get-Content -Raw outputs/corpus_refresh_report.json | ConvertFrom-Json | Format-List discovery,verified_by_origin,verified_jobs,verified_companies,retained_jobs,rejected,failed_sources,violations
 ```
 
-Roles:
+To publish, run the command without `--dry-run`. Check the resulting directory explicitly when testing the new snapshot.
 
-- `company_seeds.json`
-  - seed list for discovery
-- `discovered_sources.json`
-  - candidate sources discovered and scored
-- `lever_targets.json`
-  - active production refresh targets for Lever
-- `greenhouse_targets.json`
-  - active production refresh targets for Greenhouse
+```powershell
+.\.venv\Scripts\python.exe scripts\refresh_job_corpus.py --report-file outputs/corpus_refresh_report.json
+.\.venv\Scripts\python.exe scripts\check_corpus_health.py --jobs-dir data/acquired/jobs --min-active-jobs 10 --output-file outputs/corpus_health.json
+```
 
----
+**Compatibility flags change the destination.** Any of `--greenhouse-only`, `--lever-only`, `--greenhouse-all-jobs`, `--include-inactive` or `--limit` selects the legacy registry workflow. It writes raw files under `data/raw/`, supports Greenhouse and Lever only, and rejects `--dry-run`. It counts successful board fetches and allows zero failures by default. Its board updates can already be on disk when the overall command fails. Use `--discovery-budget` to bound the extra boards in the new workflow.
 
-## Source scoring
+## How boards enter the plan
 
-InternLens should not treat every discovered source equally.
+[The board planner](../../src/ingestion/board_plan.py) reads all three JSON arrays in `data/source_registry/`. Each row contains a provider-specific identifier and may specify `company_name` and `active` (defaults to true).
 
-Use a simple score to rank refresh value.
+| Registry | Identifier | Directory posting URL pattern |
+|---|---|---|
+| [Greenhouse](../../data/source_registry/greenhouse_targets.json) | `board_token` | `boards.greenhouse.io/<board>/jobs/<number>` or `job-boards.greenhouse.io/<board>/jobs/<number>` |
+| [Lever](../../data/source_registry/lever_targets.json) | `site_name` | `jobs.lever.co/<board>/<uuid>` with optional `/apply` |
+| [Ashby](../../data/source_registry/ashby_targets.json) | `board` | `jobs.ashbyhq.com/<board>/<uuid>` with optional `/application` |
 
-### Suggested score dimensions
+Board identity combines the provider and case-insensitive identifier. Requests retain the original identifier spelling. Board names must start with an ASCII letter or digit, contain only ASCII letters, digits, underscores and hyphens, and fit within 80 characters. Reserved device names are excluded.
 
-| Dimension | Meaning |
+- Active registry boards always enter the plan and take priority over matching directory entries. Their display name defaults to the board identifier. Every board uses the shared internship checks, even when a legacy Lever row has `internship_only: false`.
+- An explicit `active: false` excludes the board from every source of candidates and removes its cached jobs on the next successful publication. Deleting the row alone lets the directory rediscover that board.
+- Discovery never edits a registry. To make a productive board permanent, review its employer and identifier, then add it to the appropriate array.
+
+### Directory selection and fallback
+
+[The directory reader](../../src/discovery/internship_feed.py) requests the [Simplify and Pitt CSC internship directory](https://github.com/SimplifyJobs/Summer2027-Internships) through GitHub's contents API using repository ID `266417772`. It caps the download at 32 MiB and disallows redirects. It parses HTTPS posting paths on the listed hosts locally. It never follows directory-supplied URLs or archives the feed.
+
+1. Group links by provider, board and posting ID. Use the newest update or posting timestamp. A closure or hidden entry wins an equal-timestamp tie. Keep only active, visible postings with a usable company name.
+2. Order boards by the number of distinct open postings, then most recent posting, provider and identifier. Exclude boards already covered or disabled by the registry.
+3. Allocate up to `--discovery-budget` extra boards. The default of 36 takes the top 24 and rotates 12 through the remaining candidates by UTC date. In general, one third of the budget rounded down goes to rotation. An unchanged directory yields the same selection within a UTC day.
+4. Fetch each selected board's public listings, including eligible openings missing from the directory. Directory results supply board identifiers and company labels. For discovered Greenhouse boards, a usable ATS company name takes precedence after trimming common recruiting campaign suffixes.
+
+If the directory is unavailable, unreadable or has no usable leads, `discovery.status` becomes `fallback`. The planner applies the budget to previously observed boards from the local snapshot, starting with the oldest fetches. Without a previous snapshot it can still refresh registry boards. A directory outage is reported separately from board failures. A zero budget sets the status to `disabled`.
+
+## Which postings qualify
+
+[Board fetching](../../src/ingestion/board_fetch.py) uses four workers by default (`--workers 1` through `8`) with a 60-second request timeout (`--timeout`). Results enter the merge in plan order regardless of response timing. [ATS request retries](../../src/ingestion/http_retry.py) allow three attempts for transport failures, invalid JSON, HTTP 408, 425, 429 and server errors. Backoff and numeric `Retry-After` delays are capped at 30 seconds. A 404 fails that board immediately.
+
+The clients parse public board responses. Ashby requires explicit `isListed: true` and a matching board and posting identifier in the job URL. A malformed response or a nonempty board where every row is unreadable counts as a failure. A valid empty list counts as a successful check.
+
+A quick text check limits expensive normalization. [Admission](../../src/ingestion/admission.py) then checks the [normalized job](schema.md) before any profile is involved.
+
+| Check | What can exclude a posting |
 |---|---|
-| internship density | how often the source contains internships |
-| technical role density | frequency of software/data/ML/security/network roles |
-| data quality | structured fields, reliable location, stable URLs |
-| freshness | how recently the source produced current jobs |
-| uniqueness | whether it adds new jobs rather than duplicates |
-| refresh reliability | whether fetches succeed consistently |
+| Identity and content | Malformed fields, missing company, title or identifier, unsafe filename, or no description or qualifications |
+| Internship evidence | No recognized title or employment label and no direct internship offer in the description. Selected senior and recruiting titles cannot qualify from description alone. |
+| Type of opening | Program staff, conversion roles, talent pools and general applications. For example, “Program Manager Intern” and “Intern Program Manager” have different meanings. |
+| Links | Neither a usable HTTP(S) application URL nor a source URL. Invalid alternatives are cleared. |
+| Availability | Explicit closure, expired structured dates, elapsed recognizable application deadlines or past terms in titles. The term rules account for graduation references, year ranges and selected seasons that cross calendar years. |
 
-### Example heuristic formula
+Verification establishes that the public board listed the role at fetch time. Link checks validate syntax locally. They cannot guarantee that every application form will still accept submissions. The title and deadline rules are heuristics, and boards on other platforms require a different adapter.
 
-```text
-source_score =
-  (internship_density * 0.30) +
-  (technical_role_density * 0.25) +
-  (data_quality * 0.20) +
-  (freshness * 0.15) +
-  (refresh_reliability * 0.10)
+## Replacing a snapshot
+
+The refresh reads previous jobs only from `data/acquired/jobs/`. A posting normally expires seven days after the fetch. Structured Greenhouse and Ashby deadlines can shorten that window. A date-only deadline includes the advertised day. A job retains its `first_seen_at` when the same ID survives consecutive snapshots.
+
+| Board outcome | Effect if the run publishes |
+|---|---|
+| Successful board check | Replace previous jobs with the currently admitted set. A valid empty board or zero qualifying jobs removes the prior set. |
+| Failed or unselected board | Keep prior postings only if they have an expiry, still pass admission and survive deduplication. Retain their original `fetched_at` and `expires_at`. |
+| Disabled board | Remove previous jobs immediately from the new snapshot. |
+
+[The merge](../../src/ingestion/acquisition.py) considers fresh jobs first. It suppresses duplicate IDs, normalized links and exact matches on case-folded, whitespace-normalized company, title, location and nonempty description. Link comparison drops tracking parameters such as `utm_*`, `gh_src` and `lever-source` while keeping identifying query parameters. [The shared loader](../../src/preprocessing/job_parser.py) also catches repeated source URLs and near-identical titles with at least 0.90 token overlap for the same provider, compatible board, company and location. Acquisition keeps the first surviving record.
+
+### Publication thresholds
+
+All four conditions must hold after deduplication. Retained jobs cannot satisfy the fresh-coverage requirements.
+
+| CLI option | Default | Compared value |
+|---|---:|---|
+| `--min-successful-sources` | 1 | `productive_source_count` counts boards contributing a unique verified posting |
+| `--max-failed-sources` | 2 | `failed_source_count` counts board failures after retries |
+| `--min-active-jobs` | 10 | `verified_jobs` counts unique jobs confirmed during this run |
+| `--min-companies` | 3 | `verified_companies` counts distinct case-folded company labels among verified jobs |
+
+`data/.acquisition.lock` holds the writer's PID while it stages and reads back the candidate files under `data/.acquisition-*/`. A policy violation exits unsuccessfully and leaves the published tree unchanged. A passing dry run also leaves it unchanged. During installation the previous tree moves to a backup before the new tree replaces it. If installation fails, the writer attempts to restore the backup. If restoration also fails, the error identifies the preserved backup for recovery. An existing unrecognized `data/acquired/` directory blocks publication.
+
+### Recover an interrupted refresh
+
+1. If the writer lock exists, read the PID in `data/.acquisition.lock` and check whether that refresh is still running. Let an active refresh finish. Clear a stale lock only after confirming that the writer has stopped.
+2. If the error reports an unsuccessful rollback, keep the named `previous/` directory. Inspect its `report.json` and run `scripts/check_corpus_health.py --jobs-dir` with the path to its `jobs/` subdirectory. Health checks cannot restore expired postings.
+3. With the writer stopped, preserve any conflicting destination separately and restore the complete known-good directory as `data/acquired/`. Avoid mixing files from different runs. Check the restored jobs and `GET /ready`. Run a fresh acquisition if the restored snapshot has expired.
+
+### Outputs and diagnostics
+
+| Path | Contents |
+|---|---|
+| `data/acquired/jobs/<provider>/<board>/<job_id>.json` | Current normalized jobs, including any retained postings |
+| `data/acquired/raw/<provider>/<board>.json.gz` | Compressed rows returned by the provider client for each successful board in this run, before internship admission |
+| `data/acquired/report.json` | Last published manifest with `snapshot_version: 1` |
+| `outputs/corpus_refresh_report.json` | Optional attempt report written with `--report-file`, including dry runs and completed policy failures. Keep it outside `data/acquired/`. |
+
+Read these report fields together when diagnosing coverage.
+
+- `entries_selected` includes all planned boards. `successful_source_count` includes empty and duplicate-only successes. Check `productive_source_count` for actual contributions.
+- `scanned`, `rejected`, `total_filtered_jobs` and `provider_summaries` describe successful boards before deduplication. Each successful board records its own `admitted` and final `verified` counts. `failed_sources` includes board identifiers and errors.
+- `verified_by_origin` splits verified jobs among `registry`, `directory` and fallback `previous` boards. A `previous` origin means the board was fetched again. `retained_jobs` counts postings carried forward without a fresh check.
+- `total_processed_jobs` equals `verified_jobs` plus `retained_jobs`. `by_provider` covers this total. `duplicates` tracks suppressed records. `new_jobs` and `removed_jobs` compare IDs against the previous local snapshot.
+- `ok` reports policy success. `violations` lists failed checks. `published` distinguishes an installed result from a preview.
+
+The API selects a published snapshot at startup when the jobs directory and manifest are present. Restart after the first publication to switch from the legacy fallback. An explicit `INTERNLENS_JOBS_DIR` overrides automatic selection. GitHub Actions runs a daily artifact refresh at 14:00 UTC and supports manual runs. [AWS staging](../deployment/aws_staging.md) refreshes during push builds and the weekly deployment. Retention and change counts require a previous snapshot in the same workspace. A clean runner starts without that history.
+
+## Review and promote company seeds
+
+The optional seed tools manage Greenhouse and Lever registry entries. Use a separate candidate file for experiments so validation can update it in place without altering the tracked list. The following sequence performs network requests, writes candidate and smoke reports and previews promotion.
+
+```powershell
+$review = "outputs/discovered_sources_probe_review.json"
+.\.venv\Scripts\python.exe scripts\discover_sources.py --max-seeds 10 --checkpoint-size 5 --record-blocked-sources --output-file $review
+.\.venv\Scripts\python.exe scripts\validate_sources.py --input-file $review --limit 100
+.\.venv\Scripts\python.exe scripts\promote_sources.py --input-file $review --dry-run
+.\.venv\Scripts\python.exe scripts\smoke_promotion_candidates.py --input-file $review
 ```
 
-This does not need to be statistically perfect.
-It needs to help InternLens refresh the most useful sources first.
+1. **Discover.** `discover_sources.py` reads `data/source_registry/company_seeds.json`, scans company and careers URLs sequentially and follows up to five high-intent same-site links per company by default. It merges checkpoints every 25 seeds by default. `--probe-direct-ats` optionally tries seed-derived board names when scanning yields no board. Blocked or rate-limited pages can become `manual_review` records with `blocked` status. These cannot be promoted.
+2. **Validate.** `validate_sources.py` samples up to 100 postings per candidate by default. A successful, nonempty fetch needs at least one normalized job. The validator records internship title examples and an estimated internship fraction. Its score combines 0.60 times that fraction, 0.30 times the normalized fraction and 0.10, with a 0.15 deduction for an active registry duplicate. These sample scores guide permanent promotion only.
+3. **Review.** `promote_sources.py` requires `validated` status and defaults to minimum score 0.45 and internship fraction 0.08. Direct probes must also meet 0.50 and 0.12 respectively. Check example titles and employer names before removing `--dry-run`, which updates the candidate file and both registries. Inactive entries require explicit `--reactivate-inactive-sources`.
+4. **Smoke test.** `smoke_promotion_candidates.py` uses temporary registries, fetches promotable boards and ranks results against an example profile. To investigate the value of following priority links, run `compare_discovery_recall.py` and pass its report to the smoke script with `--input-format recall-added --validate-input`.
 
----
+`scripts/run_source_pipeline.py` combines discovery, validation, promotion and legacy registry refresh. It can modify tracked registry files and generated job folders. Use `--skip-promotion --skip-refresh` and a dedicated `--discovered-file` to run just discovery and validation. For current three-provider publication, return to `scripts/refresh_job_corpus.py`.
 
-## Discovery strategy
+## Regression coverage
 
-Discovery should be incremental and conservative.
-
-### Phase 1: known company discovery
-
-Input:
-- `company_seeds.json`
-
-Process:
-- read homepage and careers URLs
-- extract ATS links
-- follow a limited number of same-site high-intent links such as student, internship, campus, university, jobs, and early-career pages
-- classify likely source type
-- optionally probe a small number of seed-derived Lever and Greenhouse identifiers when page scanning finds no source
-- checkpoint merged results during broad scans so partial progress survives interruptions
-- preserve structured warning reasons for blocked, rate-limited, failed, or negative direct-probe lookups
-- summarize discovery methods so operators can see whether candidates came from direct seed URLs, careers page scans, priority-link scans, or direct ATS probes
-- store candidate source records
-
-Primary targets:
-- `jobs.lever.co/<site_name>`
-- `boards.greenhouse.io/<board_token>`
-- `job-boards.greenhouse.io/<board_token>`
-
-Current implementation caveats observed during a wide seed dry run:
-- discovery is still sequential, so large seed sets increase runtime quickly
-- some company careers pages block simple HTML fetches with `403` or rate-limit with `429`
-- Greenhouse embed/helper URLs such as `boards.greenhouse.io/embed/...` are treated as non-board URLs and excluded from candidate sources
-- direct ATS probing is opt-in and should remain limited; negative slug lookups are summarized as `direct_probe_miss` rather than printed as full page warnings
-- blocked-page manual review records are operator cues with `source_type = manual_review` and `status = blocked`; they are not promotion-ready source records
-- discovered source output should therefore be treated as operator-reviewed candidate data, not canonical truth
-
-Earlier broad-scan probe result (historical; consult the registry for current activation):
-- baseline discovery found `14` candidates from `144` seeds, with `13` validating successfully
-- discovery with direct ATS probing and blocked-page review records found `82` records
-- validation of that probe with stricter internship-signal rules and a wider validation sample produced `68` validated sources, `1` rejected source, and `13` blocked manual-review records
-- that promotion dry-run promoted `0` new sources; Cloudflare was skipped as an inactive entry in that run, and Zoox was blocked by the direct-probe safeguard
-- a 30-seed priority-link comparison found two additional `priority_link_scan` candidates, Anthropic and GitLab, while adding four extra `404` warnings
-- validation and promotion-candidate smoke testing showed those two added candidates were general Greenhouse boards with `internship_likelihood = 0.00`, so they were not promoted
-
-### Phase 2: source validation
-
-For each discovered candidate:
-- attempt a real fetch
-- check whether payload is non-empty
-- check whether job pages normalize correctly
-- estimate internship density
-- preserve example titles that triggered internship-signal detection
-
-If validation passes:
-- mark as `validated`
-
-### Phase 3: promotion
-
-Only promoted sources should enter:
-- `lever_targets.json`
-- `greenhouse_targets.json`
-
-Promotion conditions can be:
-- successful fetch
-- minimum source score
-- minimum internship-likelihood threshold
-- stricter direct-probe score and internship-likelihood thresholds
-- acceptable data quality
-- no obvious duplication with an existing active source
-- no implicit reactivation of inactive registry entries unless explicitly requested
-
-After promotion decisions, candidate quality can be checked with a temporary
-promotion smoke:
-
-1. compute promotable discovered sources
-2. write only those candidates into temporary Lever/Greenhouse registries
-3. fetch the temporary registries into a temporary data tree
-4. rank the fetched jobs against the example profile
-5. report processed job counts, action-label counts, blocker counts, and top results
-
-Runtime registry rows may include `company_name`, a reviewed display name passed to processed normalization. New promotion rows retain the discovered company name for review; existing configured names survive registry updates. Without it, normalizers retain the source identifier as the company fallback. Lever `categories.department` is stored as `department`, and supplies the team only when no source team is available. Company display changes do not change source IDs, job IDs, or output directories. Single-board fetch commands accept the equivalent `--company-name` option.
-
----
-
-## Refresh strategy
-
-Refresh should be source-aware rather than blindly global.
-
-### Default policy
-
-- refresh active sources on a schedule
-- refresh higher-scoring sources first
-- preserve raw snapshots
-- update processed jobs only after normalization succeeds
-- retry transient timeouts, connection failures, `408`, `425`, `429`, and `5xx` responses up to three attempts
-- do not retry permanent client errors such as a missing `404` board
-- isolate a failed board so the remaining registry sources are still attempted
-- record successful and failed sources in `outputs/corpus_refresh_report.json`
-- gate automation on both source-success policy and non-expired corpus health
-
-The local refresh command is strict by default and allows no failed sources. The full GitHub and AWS
-automation paths currently allow at most two failed boards because they refresh a larger registry. They
-still fail when no source succeeds, more than two boards fail, or the resulting corpus has no active jobs.
-
-### Suggested cadence
-
-- daily refresh for active sources
-- more frequent refresh for high-score companies later if needed
-
-### Refresh modes
-
-1. full refresh
-   - all active sources
-
-2. priority refresh
-   - only top-scoring sources
-
-3. targeted refresh
-   - one company or one ATS source
-
-### Near-term hardening priorities
-
-- filter out non-board Greenhouse URLs such as embed helpers before candidate creation
-- preserve partial discovery output earlier during long runs so timeouts do not waste all progress
-- use refresh reliability reports to identify sources that should be deactivated or revalidated
-- consider limited parallelism so larger seed files remain practical
-
----
-
-## Deduplication policy
-
-Deduplication must happen at more than one layer.
-
-### Layer 1: source-level dedupe
-
-- do not store the same ATS source twice
-- key by `(source_type, source_identifier)`
-
-### Layer 2: job-level dedupe
-
-- dedupe by `job_id`
-- dedupe conservative near-duplicates by:
-  - canonical URL
-  - company
-  - location
-  - title similarity
-
-### Layer 3: corpus-level dedupe
-
-- a company may expose similar jobs across multiple pages or locations
-- keep variants only when they are materially distinct
-
----
-
-## Recommended phased implementation
-
-### Milestone 1: discovery MVP
-
-Deliver:
-- `company_seeds.json`
-- `discovered_sources.json`
-- `scripts/discover_sources.py`
-- ATS URL extraction from known careers pages
-
-Goal:
-- produce candidate Lever/Greenhouse sources automatically
-
-### Milestone 2: validation and promotion
-
-Deliver:
-- validation logic
-- source scoring
-- promotion path into active registries
-
-Goal:
-- reduce manual registry maintenance
-
-### Milestone 3: source-aware refresh policy
-
-Deliver:
-- source score aware refresh
-- refresh reporting
-- stale source handling
-
-Goal:
-- spend refresh budget on high-value sources
-
-### Milestone 4: user-facing corpus-backed recommendation
-
-Deliver:
-- `/recommend` no longer depends on caller-provided `jobs_dir`
-- recommendation uses internal refreshed corpus by default
-
-Goal:
-- move from test/developer API to user-facing product flow
-
----
-
-## Immediate next step
-
-The next practical implementation should be:
-
-1. add `company_seeds.json`
-2. add `discovered_sources.json`
-3. implement `scripts/discover_sources.py`
-4. extract Lever/Greenhouse URLs from seed company careers pages
-5. save discovered candidates without auto-promoting them
-
-This gives InternLens a controlled transition from:
-
-- manually entered ATS tokens
-
-to:
-
-- semi-automated source discovery and management
-
-without destabilizing the current refresh and ranking system.
+The [acquisition integration tests](../../tests/test_acquisition.py) simulate board responses, rotation, retention, duplicate-only boards, policy failures and rollback in isolated workspaces. [Directory tests](../../tests/test_internship_feed.py) cover URL acceptance and duplicate resolution. [Admission tests](../../tests/test_admission.py) cover role evidence, expiry and availability rules.

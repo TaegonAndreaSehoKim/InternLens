@@ -1,335 +1,214 @@
-# Local Workflows
+# Local workflows
 
-This document keeps detailed setup, source-refresh, CLI, API, and validation commands out of the top-level README.
+[Project home](../../README.md) · [Architecture](../architecture/overview.md) · [Job acquisition](../architecture/source_acquisition_strategy.md) · [AWS staging](../deployment/aws_staging.md)
 
-Run commands from the repository root unless a section says otherwise.
+Run the PowerShell examples from the repository root. The demos use local servers, temporary profiles and either six sample files or a published snapshot. Use the development servers when your profile and run history should survive restarts.
 
 ## Install
 
-Backend dependencies:
+The test matrix covers Python 3.12 and 3.13. The frontend CI job uses Node.js 24. Use `py -3.13` in the first command if that is your installed interpreter. Skip virtual environment creation if the project already has a working `.venv`.
 
 ```powershell
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+npm --prefix frontend ci
 ```
 
-Frontend dependencies:
+`requirements.txt` includes `requirements-runtime.txt` and adds test dependencies. Use the committed frontend lockfile with `npm ci`. On Linux or macOS, create the environment with `python3 -m venv .venv` and use `.venv/bin/python` in place of the Windows executable.
+
+## Choose a workspace
+
+| Workflow | Browser | API | Job directory | Profile storage |
+| --- | --- | --- | --- | --- |
+| Sample demo | [5178](http://127.0.0.1:5178) | [8017](http://127.0.0.1:8017/docs) | `data/sample_jobs` | Temporary |
+| Live demo | [5180](http://127.0.0.1:5180) | [8018](http://127.0.0.1:8018/docs) | `data/acquired/jobs` | Temporary |
+| Development | [5173](http://127.0.0.1:5173) | [8000](http://127.0.0.1:8000/docs) | Configured or auto-selected | `data/app/internlens.db` by default |
+
+### Sample demo
 
 ```powershell
-cd frontend
-npm install
+.\.venv\Scripts\python.exe scripts\run_demo.py
 ```
 
-## Run Locally
+Open the sample workspace and choose **Fill example → Save profile → Find matches**. Expand **More detail** for match signals or **Details** for the posting. **Save**, **Mark applied** and **Hide role** update the tracker. **Open** follows the employer link. Marking a job applied does not submit a form.
 
-Backend:
+Press Ctrl+C to stop the launcher. The demo database is temporary and both demo modes bypass the browser draft cache.
+
+### Live demo
+
+First publish a snapshot with [Refresh the corpus](#refresh-the-corpus). The launcher checks readiness before starting the UI.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\run_demo.py --live
+```
+
+The badge counts all active jobs. A shortlist can be smaller after similar results and tracked states are filtered. The browser requests up to 1,000 matches and shows 20 per page. A new refresh updates the files. Choose **Find matches** again to generate a new shortlist.
+
+### Persistent development servers
+
+In one terminal, start the API.
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn src.api.app:app --reload
 ```
 
-Frontend:
+In a second terminal, start Vite.
 
 ```powershell
-cd frontend
-npm run dev
+npm --prefix frontend run dev
 ```
 
-Default local backend URL:
+The default dev account is `local_user`. In the editor, choose a degree, graduation month, at least one major and three distinct skills. Years of experience must be a nonnegative integer. Review imported resume suggestions before saving. The parser accepts TXT, Markdown, PDF and DOCX files up to 5 MiB.
 
-```text
-http://127.0.0.1:8000
-```
+### Environment controls
 
-Default local frontend URL:
+Set backend variables in the API terminal before launching the process. Vite reads `frontend/.env.local` at startup. [The frontend example](../../frontend/.env.example) lists its settings.
 
-```text
-http://127.0.0.1:5173
-```
+| Variable | Default and use |
+| --- | --- |
+| `INTERNLENS_AUTH_MODE` | `dev` for local use. In `cognito` mode stored workflows require a verified bearer token. |
+| `INTERNLENS_DB_PATH` | `data/app/internlens.db`. Use a separate file to isolate a development session. |
+| `INTERNLENS_JOBS_DIR` | If unset, the API prefers `data/acquired/jobs` with a sibling `report.json`, then `data/processed/jobs`. |
+| `INTERNLENS_CORS_ORIGINS` | Comma-separated browser origins. Defaults include `localhost` and `127.0.0.1` on port 5173. |
+| `VITE_API_BASE_URL` | `http://127.0.0.1:8000` |
+| `VITE_AUTH_MODE` | `dev` or `cognito`. Match the API's mode. |
 
-## Environment Variables
+For a persistent workspace with sample jobs, set `$env:INTERNLENS_JOBS_DIR = "data/sample_jobs"` before starting Uvicorn. Clear that override with `$env:INTERNLENS_JOBS_DIR = $null` and restart to resume automatic selection. Restart the API after the first successful acquisition if it originally selected the legacy root.
 
-Common backend variables:
+For Cognito, configure `INTERNLENS_COGNITO_REGION`, `INTERNLENS_COGNITO_USER_POOL_ID` and `INTERNLENS_COGNITO_APP_CLIENT_ID` on the backend. Set `VITE_COGNITO_USER_POOL_ID` and `VITE_COGNITO_APP_CLIENT_ID` to the same pool and app client. See the [staging runbook](../deployment/aws_staging.md) for account and deployment settings.
 
-```text
-INTERNLENS_AUTH_MODE=dev
-INTERNLENS_DB_PATH=data/app/internlens.db
-INTERNLENS_JOBS_DIR=data/processed/jobs
-INTERNLENS_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-```
+## Refresh the corpus
 
-For Cognito-backed local testing:
-
-```text
-INTERNLENS_AUTH_MODE=cognito
-INTERNLENS_COGNITO_REGION=us-east-2
-INTERNLENS_COGNITO_USER_POOL_ID=us-east-2_SV9to18Q1
-INTERNLENS_COGNITO_APP_CLIENT_ID=e0p7dlk90s9bnbtqi4jvhi18i
-```
-
-Common frontend variables:
-
-```text
-VITE_API_BASE_URL=http://127.0.0.1:8000
-VITE_AUTH_MODE=dev
-```
-
-For Cognito-backed frontend testing:
-
-```text
-VITE_AUTH_MODE=cognito
-VITE_COGNITO_USER_POOL_ID=us-east-2_SV9to18Q1
-VITE_COGNITO_APP_CLIENT_ID=e0p7dlk90s9bnbtqi4jvhi18i
-```
-
-## Source Refresh
-
-Refresh active Lever and Greenhouse registry targets:
+The default path combines active Greenhouse, Lever and Ashby registries with a daily selection of additional boards. A preview still makes network requests, downloads postings and evaluates the policy. It leaves the published snapshot unchanged.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\refresh_job_corpus.py
+.\.venv\Scripts\python.exe scripts\refresh_job_corpus.py --dry-run --report-file outputs/corpus_refresh_report.json
+Get-Content -Raw outputs/corpus_refresh_report.json | ConvertFrom-Json | Select-Object ok, published, verified_jobs, verified_companies, failed_source_count, violations
 ```
 
-Transient timeouts, connection errors, `429`, and `5xx` responses are retried up to three times. The
-local command remains strict by default: it attempts the rest of the registry but exits non-zero if any
-source still fails after retries.
-
-Verify that the processed corpus has at least one non-expired job:
+Publish and check the new directory explicitly. The second command runs only after a successful refresh.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\check_corpus_health.py
+.\.venv\Scripts\python.exe scripts\refresh_job_corpus.py --report-file outputs/corpus_refresh_report.json
+if ($LASTEXITCODE -ne 0) { throw "Refresh failed. Inspect the refresh report and console output." }
+.\.venv\Scripts\python.exe scripts\check_corpus_health.py --jobs-dir data/acquired/jobs --min-active-jobs 10 --output-file outputs/corpus_health.json
 ```
 
-`GET /health` checks API liveness. `GET /ready` checks the configured recommendation corpus using the same expiry and duplicate rules as the CLI health check, returning `200` when at least one active job exists and `503` for empty, missing, malformed, or fully expired data. The response includes active/total counts and the latest source-check and expiry timestamps. Empty or expired recommendation requests also return `503`; historical run and saved-job endpoints remain usable.
+| Goal | Option or command |
+| --- | --- |
+| Use only curated boards from all three providers | `--discovery-budget 0` |
+| Change the number of extra boards | `--discovery-budget 12` for up to 12 additional checks |
+| Adjust concurrency and per-request timeout | `--workers 4 --timeout 60`. Choose 1 to 8 workers. |
+| Set publication thresholds | Defaults are `--min-active-jobs 10 --min-companies 3 --min-successful-sources 1 --max-failed-sources 2`. |
+| Inspect the same root as the local API | `.\.venv\Scripts\python.exe scripts\check_corpus_health.py` in a shell with matching environment variables |
+| Refresh the legacy Greenhouse and Lever tree | `--registry-only` writes under `data/raw/` and `data/processed/jobs/`. |
 
-Processed source refreshes stage and validate all files before replacing the old source snapshot. Failed publication attempts restore the previous directory; if restoration also fails, the exception names a preserved backup under `data/.job-snapshot-*/previous`. These temporary files are outside the corpus loader tree. No existing generated corpus is rewritten by the readiness checks.
+**Watch the destination.** `--greenhouse-only`, `--lever-only`, `--greenhouse-all-jobs`, `--include-inactive` and `--limit` also select the legacy workflow. These options cannot be combined with `--dry-run`. The [source guide](../architecture/source_acquisition_strategy.md) covers single-board fetches, seed discovery, validation, promotion and recovery.
 
-Temporary snapshot cleanup retries read-only file/directory removal inside the verified workspace, including Windows/OneDrive backups. If cleanup remains blocked, it logs the workspace path without interrupting a successful refresh or replacing the original publication/validation error. Temporary snapshot directories are ignored by Git; a failed rollback still preserves its backup for recovery.
+The latest successful manifest stays in `data/acquired/report.json`. A separate `--report-file` can describe a failed attempt. Compare `verified_jobs`, `retained_jobs`, `verified_by_origin` and `failed_sources` to distinguish newly checked postings from cached jobs. A successful response with zero qualifying jobs replaces that board's old listings on publication.
 
-Registry `company_name` fields control the company display name on the next successful source refresh. For a single source, supply `--company-name "Company Name"` to `scripts/fetch_lever_jobs.py` or `scripts/fetch_greenhouse_jobs.py`. Lever department/team metadata remains separate. Existing generated files and historical run snapshots retain their stored company labels until refreshed or replaced; IDs and directory layouts stay stable.
+## Run the ranking CLI
 
-Useful variants:
+The default profile comes from `data/processed/candidate_profile_example.json`. The CLI uses sample jobs unless `--jobs-dir` is supplied. Use `--output-dir` to separate experiments because repeated runs with the same options can overwrite exports.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\refresh_job_corpus.py --greenhouse-only
-.\.venv\Scripts\python.exe scripts\refresh_job_corpus.py --lever-only
-.\.venv\Scripts\python.exe scripts\refresh_job_corpus.py --timeout 180
-.\.venv\Scripts\python.exe scripts\refresh_job_corpus.py --include-inactive
-.\.venv\Scripts\python.exe scripts\refresh_job_corpus.py --greenhouse-all-jobs
-.\.venv\Scripts\python.exe scripts\refresh_job_corpus.py --max-failed-sources 2 --report-file outputs\corpus_refresh_report.json
+.\.venv\Scripts\python.exe scripts\run_baseline.py --top-k 5 --output-dir outputs/sample
+.\.venv\Scripts\python.exe scripts\run_baseline.py --feedback-path data/feedback/sample_feedback.json --output-dir outputs/feedback
+.\.venv\Scripts\python.exe scripts\run_baseline.py --jobs-dir data/acquired/jobs --applyable-only --suppress-similar-results --top-k 20 --output-dir outputs/live
 ```
 
-`--min-successful-sources` and `--max-failed-sources` control the final source policy. When
-`--report-file` is supplied, the JSON report lists every successful and failed board with its provider,
-job counts, and final error message.
+`--eligible-only` excludes blockers. `--applyable-only` removes `Skip`. `--suppress-similar-results` groups similar recommendations conservatively. Baseline and feedback runs write JSON and CSV files starting with `ranked_results` and `reranked_results` respectively. Use `--profile-path` to try another [candidate profile](../architecture/schema.md#candidate-profile-and-resume).
 
-Fetch active registry targets directly:
+For a comparative report over four example profiles, explicitly select the new corpus. The report script defaults to the legacy path.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\fetch_lever_registry.py --only-active
-.\.venv\Scripts\python.exe scripts\fetch_greenhouse_registry.py --only-active --internship-only
+.\.venv\Scripts\python.exe scripts\generate_ranking_quality_report.py --jobs-dir data/acquired/jobs --top-k 20 --output-file outputs/ranking_quality_report.md --json-output-file outputs/ranking_quality_report.json
 ```
 
-Run the full source lifecycle:
+## Exercise the API
+
+These examples use a local dev API on port 8000. For a running sample demo, substitute port 8017. The live demo uses 8018. The [interactive API reference](http://127.0.0.1:8000/docs) lists the request schemas.
+
+### Stateless sample request
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\run_source_pipeline.py
+$api = "http://127.0.0.1:8000"
+Invoke-RestMethod "$api/health"
+$exampleBody = @{
+  profile_path = "data/processed/candidate_profile_example.json"
+  jobs_dir = "data/sample_jobs"
+  include_debug = $true
+  top_k = 3
+} | ConvertTo-Json
+$matchesResponse = Invoke-RestMethod "$api/recommend" -Method Post -ContentType "application/json" -Body $exampleBody
+$matchesResponse.results | Select-Object job_id, company, title, recommendation, score
 ```
 
-Useful source-pipeline options:
+The HTTP API accepts the bundled profile and feedback paths or inline `profile_data` and `feedback_data`. It permits the configured job root, the sample jobs and their subdirectories. The local CLI can use custom paths. Deployment bundles omit the local examples.
+
+### Save a profile and track a job
+
+Continue in the same shell. The following requests write a profile, run and saved job under the separate dev identity `docs_example`. Repeating the example updates that profile and creates another run.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\run_source_pipeline.py --skip-discovery
-.\.venv\Scripts\python.exe scripts\run_source_pipeline.py --skip-validation
-.\.venv\Scripts\python.exe scripts\run_source_pipeline.py --skip-promotion
-.\.venv\Scripts\python.exe scripts\run_source_pipeline.py --skip-refresh
-.\.venv\Scripts\python.exe scripts\run_source_pipeline.py --refresh-limit 25
+$headers = @{ "X-InternLens-User-Id" = "docs_example" }
+$candidate = Get-Content -Raw data/processed/candidate_profile_example.json | ConvertFrom-Json
+$accountBody = $candidate | Select-Object -Property * -ExcludeProperty profile_id | ConvertTo-Json -Depth 5
+Invoke-RestMethod "$api/me/profile" -Headers $headers -Method Put -ContentType "application/json" -Body $accountBody
+$runBody = @{ jobs_dir = "data/sample_jobs"; top_k = 3; include_debug = $true } | ConvertTo-Json
+$run = Invoke-RestMethod "$api/me/recommend" -Headers $headers -Method Post -ContentType "application/json" -Body $runBody
+$jobId = $run.results[0].job_id
+$actionBody = @{ action = "save"; run_id = $run.run_id } | ConvertTo-Json
+Invoke-RestMethod "$api/me/jobs/$jobId/action" -Headers $headers -Method Post -ContentType "application/json" -Body $actionBody
+Invoke-RestMethod "$api/me/recommendations/$($run.run_id)" -Headers $headers
+Invoke-RestMethod "$api/jobs/$($jobId)?jobs_dir=data/sample_jobs"
+Invoke-RestMethod "$api/me/dashboard" -Headers $headers
 ```
 
-Discovery/promotion tools:
+Use `save_run=false` for a one-off stored-profile request. Set `jobs_dir` to the same value on detail lookups as on the recommendation request. [Data contracts](../architecture/schema.md) describes actions, state transitions and feedback.
 
-```powershell
-.\.venv\Scripts\python.exe scripts\discover_sources.py
-.\.venv\Scripts\python.exe scripts\validate_sources.py
-.\.venv\Scripts\python.exe scripts\promote_sources.py --dry-run
-.\.venv\Scripts\python.exe scripts\compare_discovery_recall.py
-.\.venv\Scripts\python.exe scripts\smoke_promotion_candidates.py
-```
+| Task | Routes |
+| --- | --- |
+| Account profile and resume | `GET /me/profile`, `PUT /me/profile`, `POST /me/profile/resume` with multipart field `file` |
+| Account recommendations | `POST /me/recommend`, `GET /me/recommendations/{run_id}`, `GET /me/dashboard` |
+| Track applications | `POST /me/jobs/{job_id}/action`, `GET /me/saved-jobs`, `GET /me/applied-jobs`, `GET /me/dismissed-jobs` |
+| Named profiles | `POST /profiles`, `GET /profiles/{profile_id}`, `PATCH /profiles/{profile_id}` |
+| Named profile runs | `POST /profiles/{profile_id}/recommend`, `GET /profiles/{profile_id}/recommendations`, `GET /profiles/{profile_id}/recommendations/{run_id}` |
+| Named profile activity | `GET /profiles/{profile_id}/dashboard`, `GET /profiles/{profile_id}/summary`, `GET /profiles/{profile_id}/activity`, `GET /profiles/{profile_id}/feedback`, `POST /profiles/{profile_id}/feedback` |
 
-Source promotion should stay operator-reviewed. Do not auto-promote broad discovered boards without inspecting dry-run output.
-
-The GitHub Actions `refresh-job-corpus` workflow is artifact-only. It refreshes corpus files on the GitHub runner and uploads `refreshed-job-corpus`, including `outputs/corpus_refresh_report.json` and `outputs/corpus_health.json`, but it does not commit generated data or deploy the staging backend. The artifact step runs even after a failed refresh so source diagnostics remain available. Staging corpus deployment uses the AWS CodeBuild weekly refresh path documented in `docs/deployment/aws_staging.md`.
-
-## Baseline Ranking CLI
-
-Run on sample jobs:
-
-```powershell
-.\.venv\Scripts\python.exe scripts\run_baseline.py
-```
-
-Run on processed jobs:
-
-```powershell
-.\.venv\Scripts\python.exe scripts\run_baseline.py --jobs-dir data\processed\jobs
-```
-
-Run on a specific source:
-
-```powershell
-.\.venv\Scripts\python.exe scripts\run_baseline.py --jobs-dir data\processed\jobs\greenhouse\waymo
-.\.venv\Scripts\python.exe scripts\run_baseline.py --jobs-dir data\processed\jobs\greenhouse\cloudflare
-```
-
-Shortlist-style filters:
-
-```powershell
-.\.venv\Scripts\python.exe scripts\run_baseline.py --eligible-only
-.\.venv\Scripts\python.exe scripts\run_baseline.py --applyable-only
-.\.venv\Scripts\python.exe scripts\run_baseline.py --eligible-only --applyable-only
-.\.venv\Scripts\python.exe scripts\run_baseline.py --applyable-only --suppress-similar-results
-```
-
-## Ranking Quality Report
-
-Generate a representative ranking sanity-check report across CS engineering, data/ML, marketing/growth, and finance/analyst profiles:
-
-```powershell
-.\.venv\Scripts\python.exe scripts\generate_ranking_quality_report.py --top-k 20 --output-file outputs\ranking_quality_report.md --json-output-file outputs\ranking_quality_report.json
-```
-
-The Markdown report is for human review, and the JSON report is for comparing future ranking changes.
-Both outputs are generated artifacts and are ignored by git.
-
-## API Workflow
-
-Health:
-
-```http
-GET /health
-GET /ready
-```
-
-Account-scoped browser aliases:
-
-```http
-PUT /me/profile
-GET /me/profile
-POST /me/profile/resume
-GET /me/dashboard
-POST /me/recommend
-GET /me/recommendations/{run_id}
-POST /me/jobs/{job_id}/action
-GET /me/saved-jobs
-GET /me/applied-jobs
-GET /me/dismissed-jobs
-```
-
-Developer profile endpoints:
-
-```http
-PUT /profiles/{profile_id}
-GET /profiles/{profile_id}
-GET /profiles/{profile_id}/dashboard
-POST /profiles/{profile_id}/recommend
-GET /profiles/{profile_id}/recommendations
-GET /profiles/{profile_id}/recommendations/{run_id}
-POST /profiles/{profile_id}/jobs/{job_id}/action
-```
-
-Job detail:
-
-```http
-GET /jobs/{job_id}
-```
-
-Stored-profile recommendation requests save run snapshots by default. Use `save_run=false` for one-off requests.
-
-Resume import accepts `.txt`, `.md`, `.pdf`, and `.docx` files and returns detected profile fields for user review before saving.
-The parser extracts skills, majors, preferred-role hints, locations, industries, degree level, graduation date, sponsorship hints, years of experience, and resume text.
-It also returns grouped suggestions with confidence levels and short evidence snippets so the frontend can let users accept individual fields instead of silently trusting the parse.
-
-Job action payload:
-
-```json
-{
-  "action": "save",
-  "run_id": "run_abc123"
-}
-```
-
-Supported actions:
-
-- `save`
-- `apply`
-- `dismiss`
-- `clear`
-
-Hidden jobs are suppressed from future shortlists until the user clears the hidden state.
-
-## Deployment Smoke
-
-Unauthenticated staging auth/schema/default-corpus smoke:
-
-```powershell
-.\.venv\Scripts\python.exe scripts\smoke_deployment.py --base-url https://d187u93cen5bw8.cloudfront.net --top-k 1000 --expect-auth-required --output-file outputs\deployment_smoke_staging_auth.json
-```
-
-If you have a Cognito bearer token, pass it with:
-
-```powershell
-.\.venv\Scripts\python.exe scripts\smoke_deployment.py --base-url https://d187u93cen5bw8.cloudfront.net --bearer-token <token> --output-file outputs\deployment_smoke_staging.json
-```
-
-Generated deployment smoke reports under `outputs/deployment_smoke*.json` are ignored by git.
-
-## Validation
-
-Backend:
+## Validate changes
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
-```
-
-Run the deterministic labeled ranking check separately or write an ignored report for inspection:
-
-```powershell
 .\.venv\Scripts\python.exe scripts\evaluate_ranking.py --check
-.\.venv\Scripts\python.exe scripts\evaluate_ranking.py --check --output-file outputs\ranking_evaluation.json
+npm --prefix frontend run lint
+npm --prefix frontend test
+npm --prefix frontend run build
 ```
 
-See [ranking evaluation](../architecture/ranking_evaluation.md) for the fixture scope, metric definitions, and thresholds. This small synthetic regression set is separate from evaluation on reviewed public postings.
-
-Useful targeted tests:
+The [ranking evaluation](../architecture/ranking_evaluation.md) checks a fixed fixture independently of current boards. For browser tests, stop any sample demo using ports 5178 and 8017. The [Playwright configuration](../../frontend/playwright.config.js) also starts a separate account preview on port 5179. The live demo uses other ports.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests/test_api_and_ranking.py -q
-.\.venv\Scripts\python.exe -m pytest tests/test_profile_api.py -q
-.\.venv\Scripts\python.exe -m pytest tests/test_jobs_api.py -q
-.\.venv\Scripts\python.exe -m pytest tests/test_run_source_pipeline.py -q
-.\.venv\Scripts\python.exe -m pytest tests/test_package_eb.py tests/test_weekly_refresh_buildspec.py -q
+Push-Location frontend
+try {
+    npx playwright install chromium
+    npm run test:e2e
+} finally {
+    Pop-Location
+}
 ```
 
-Frontend:
+GitHub Actions runs browser tests against a local API and sample corpus. The account dialog test exercises the preview without signing in to a real account. For remote readiness, authentication and deployment smoke checks, use the [staging runbook](../deployment/aws_staging.md#post-deploy-checks).
 
-```powershell
-cd frontend
-npm ci
-npm run lint
-npm test -- --run
-npm run build
-```
+## Troubleshooting
 
-The frontend GitHub Actions job uses Node 24 and the committed lockfile, then runs lint, all Vitest tests, and the production build. Interaction tests use React Testing Library, user-event, and jsdom for account draft switching, profile saving, recommendation readiness, job actions, search, and pagination. API calls are mocked; these checks do not perform live Cognito sign-in or visual browser layout testing. Lever fetch unit tests also use a local HTTP transport rather than a changing public board.
+| Symptom | What to check |
+| --- | --- |
+| `GET /health` returns 200 and `GET /ready` returns 503 | Check the selected root and its expiry with `check_corpus_health.py`. The API can serve saved runs while new matches are unavailable. |
+| The API still shows old jobs | Check `INTERNLENS_JOBS_DIR`, restart after the first publication and create a fresh shortlist. Stored runs retain their original results. |
+| An API request returns 409 in dev mode | Check whether the frontend is sending a bearer token to a dev API. Match both auth modes. |
+| A refresh reports a lock or failed rollback | Follow the [snapshot recovery steps](../architecture/source_acquisition_strategy.md#recover-an-interrupted-refresh). Preserve any named backup. |
+| A recommendation card exists but job details return 404 | Confirm `jobs_dir`. The posting may have left the latest snapshot since the run was saved. |
 
-## Generated Data Guidance
-
-Be careful around:
-
-- `data/raw`
-- `data/processed/jobs`
-- `outputs`
-- `data/app`
-
-`data/app` contains local SQLite data and should not be committed.
-
-Generated raw/processed job data may be useful for demos, but it can be large and noisy. Avoid broad regeneration unless the task explicitly calls for it.
+Keep `data/app/`, `data/acquired/`, staging workspaces and generated reports out of commits. Some legacy data and files in `outputs/` are tracked. Check `git status` after running legacy refreshes or exports.
