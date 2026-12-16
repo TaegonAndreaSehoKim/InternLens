@@ -3,7 +3,7 @@ function createApiClient({ baseUrl, getAccessToken = null, onUnauthorized = null
     async function send(forceRefresh = false) {
       const headers = new Headers(options.headers);
       const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
-      if (!isFormData && !headers.has("Content-Type")) {
+      if (options.body != null && !isFormData && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
       }
       if (getAccessToken) {
@@ -13,7 +13,7 @@ function createApiClient({ baseUrl, getAccessToken = null, onUnauthorized = null
         }
         headers.set("Authorization", `Bearer ${token}`);
       }
-      return fetchRequest(`${baseUrl}${path}`, { ...options, headers });
+      return fetchRequest(`${baseUrl.replace(/\/+$/, "")}${path}`, { ...options, headers });
     }
 
     try {
@@ -21,9 +21,15 @@ function createApiClient({ baseUrl, getAccessToken = null, onUnauthorized = null
       if (response.status === 401 && getAccessToken) {
         response = await send(true);
       }
-      const body = await response.json().catch(() => ({}));
+      const body = await response.json().catch(() => {
+        if (!response.ok) return {};
+        throw new Error("Unexpected response from the API. Check the server address.");
+      });
       if (!response.ok) {
-        throw Object.assign(new Error(body.detail ?? body.message ?? `Request failed: ${response.status}`), { status: response.status, data: body });
+        const message = Array.isArray(body?.detail)
+          ? body.detail.map((item) => [item.loc?.at(-1), item.msg].filter(Boolean).join(" — ")).join(". ")
+          : body?.detail ?? body?.message ?? `Request failed: ${response.status}`;
+        throw Object.assign(new Error(message), { status: response.status, data: body });
       }
       return body;
     } catch (error) {
@@ -36,3 +42,16 @@ function createApiClient({ baseUrl, getAccessToken = null, onUnauthorized = null
 }
 
 export { createApiClient };
+
+export function friendlyErrorMessage(error) {
+  if (String(error.message).includes("fetch")) {
+    return "Could not reach the server. Check your connection and try again.";
+  }
+  if (error.status === 401) {
+    return "Sign in again to continue.";
+  }
+  if (error.status === 403) {
+    return "This account cannot access that saved profile. Save a new profile for the current account.";
+  }
+  return error.message || "Something went wrong. Try again.";
+}

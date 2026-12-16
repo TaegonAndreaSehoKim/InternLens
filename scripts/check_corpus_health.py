@@ -10,18 +10,18 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
 
-from src.api.settings import DEFAULT_JOBS_DIR, resolve_project_path
+from src.api.settings import default_jobs_dir, env_value, resolve_project_path
 from src.preprocessing.corpus_health import build_corpus_health_report
 
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Validate that the processed job corpus has active, recommendable jobs."
+        description="Validate that the configured job corpus has active, recommendable jobs."
     )
     parser.add_argument(
         "--jobs-dir",
-        default=DEFAULT_JOBS_DIR,
-        help="Path to processed job JSON files, relative to the project root.",
+        default=env_value("INTERNLENS_JOBS_DIR", default_jobs_dir(PROJECT_ROOT)),
+        help="Override INTERNLENS_JOBS_DIR or the automatically selected job corpus.",
     )
     parser.add_argument(
         "--min-active-jobs",
@@ -58,11 +58,15 @@ def main() -> None:
     args = _parse_args()
     report = build_corpus_health_report(
         args.jobs_dir,
+        project_root=PROJECT_ROOT,
         min_active_jobs=args.min_active_jobs,
     )
 
     if args.output_file:
-        _write_report(resolve_project_path(PROJECT_ROOT, args.output_file), report)
+        target = resolve_project_path(PROJECT_ROOT, args.output_file).resolve()
+        if target.is_relative_to((PROJECT_ROOT / "data/acquired").resolve()):
+            raise ValueError("Store the health report outside data/acquired.")
+        _write_report(target, report)
 
     _print_report(report)
 

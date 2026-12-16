@@ -1,0 +1,46 @@
+.dashboard { margin-bottom: 32px; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.metrics button {
+  font-size: 16px;
+  padding: 22px;
+  border-radius: 16px;
+  gap: 12px;
+  justify-content: start;
+  box-shadow: var(--shadow);
+}
+.metric-icon { width: 40px; height: 40px; background: var(--mint); color: var(--green); border-radius: 12px; display: grid; place-items: center; }
+.metric-icon svg.lucide { width: 21px; height: 21px; }
+.saved .metric-icon { background: #eeedff; color: #6558b5; }
+.applied .metric-icon { background: #e3efff; color: #3058ac; }
+.dismissed .metric-icon { background: #edf0f1; color: #4f6368; }
+.metrics strong { font-size: 28px; letter-spacing: -.05em; margin-left: auto; }
+.metrics button[aria-pressed=true] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+.board aside { display: grid; gap: 18px; }
+.history h2, .profile-summary h2 { font-size: 18px; }
+.history section, .history > article { padding: 18px 0; }
+.history section:first-child { padding-top: 0; }
+.history section:last-child { padding-bottom: 0; }
+.history > * + * { border-top: 1px solid var(--line); }
+.history p { font-size: 14px; margin-top: 6px; }
+.run-list button { display: grid; text-align: left; gap: 1px; justify-content: stretch; width: 100%; margin-top: 10px; font-size: 14px; }
+.run-list button[aria-current] { background: var(--mint); border-color: transparent; }
+.history small { font-weight: 450; display: block; }
+.activity-list article { display: flex; align-items: start; gap: 8px; margin-top: 14px; font-size: 13px; }
+.activity-badge { background: #eff4f3; padding: 3px 6px; font-size: 12px; border-radius: 6px; font-weight: 600; }
+.match-progress { margin-bottom: 14px; color: var(--green); }
+@media (max-width: 1060px) {
+  .metrics button { padding: 14px; gap: 7px; font-size: 14px; }
+  .metrics strong { font-size: 22px; }
+}
+@media (max-width: 800px) {
+  .metrics { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .metrics button { padding: 12px 9px; }
+  .metric-icon { width: 28px; height: 28px; border-radius: 8px; }
+  .metric-icon svg.lucide { width: 16px; height: 16px; }
+  .metrics strong { font-size: 19px; }
+  .dashboard .actions { width: 100%; }
+  .dashboard .primary-action { flex: 1; }
+}
+@media (max-width: 365px) {
+  .metric-icon { display: none; }
+}

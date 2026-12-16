@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime, timezone
-from html import unescape
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -15,6 +14,14 @@ from src.ingestion.http_retry import (
     get_json_with_retry,
 )
 from src.ingestion.job_freshness import DEFAULT_JOB_FRESHNESS_DAYS, build_freshness_fields
+from src.ingestion.posting_fields import (
+    clean_text,
+    has_internship_signal,
+    html_text,
+    qualification_sections,
+    unique_labels,
+    work_mode,
+)
 from src.ingestion.snapshot_store import save_job_snapshot
 from src.preprocessing.job_requirements import extract_sponsorship_info
 
@@ -30,33 +37,6 @@ def _utc_now() -> datetime:
 def _utc_filename_timestamp() -> str:
     # Format a UTC datetime for stable file names.
     return _utc_now().strftime("%Y%m%dT%H%M%SZ")
-
-
-def _normalize_whitespace(text: str) -> str:
-    # Collapse repeated whitespace while preserving readable text.
-    return " ".join(text.strip().split())
-
-
-def _coerce_text(value: Any) -> str:
-    # Safely convert a value into a plain string.
-    if value is None:
-        return ""
-    return _normalize_whitespace(str(value))
-
-
-def _strip_html(value: Any) -> str:
-    # Convert Greenhouse HTML content into plain text.
-    if value is None:
-        return ""
-
-    text = unescape(str(value))
-    text = re.sub(r"<br\\s*/?>", "\\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"</p\\s*>", "\\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"</li\\s*>", "\\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"<li\\s*>", "- ", text, flags=re.IGNORECASE)
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = re.sub(r"\\n{3,}", "\\n\\n", text)
-    return _normalize_whitespace(text.replace("\\r", "\\n"))
 
 
 def _slugify(value: str) -> str:
@@ -89,75 +69,82 @@ def _extract_posting_date(updated_at: Any) -> str:
         return ""
 
 
-def _extract_location(job: Dict[str, Any]) -> str:
-    # Prefer Greenhouse metadata "Job Posting Location" because the top-level
-    # location field is often a work-mode label such as Hybrid or In-Office.
-    metadata_locations = _extract_metadata_values(job, "Job Posting Location")
-    if metadata_locations:
-        return " | ".join(metadata_locations)
+def _extract_metadata_values(job: Dict[str, Any], target_name: str) -> List[str]:
+    metadata = job.get("metadata")
+    if not isinstance(metadata, list):
+        return []
 
-    location = job.get("location", {})
-    if isinstance(location, dict):
-        location_name = _coerce_text(location.get("name", ""))
-        if location_name and location_name.lower() not in {
-            "hybrid",
-            "in-office",
-            "in office",
-            "onsite",
-            "on-site",
-            "remote",
-        }:
-            return location_name
+    values = []
+    for item in metadata:
+        if not isinstance(item, dict) or clean_text(item.get("name")).casefold() != target_name.casefold():
+            continue
+        value = item.get("value")
+        values.extend(value if isinstance(value, list) else [value])
+    return unique_labels(values)
 
-    offices = job.get("offices", [])
-    if isinstance(offices, list) and offices:
-        office = offices[-1]
-        if isinstance(office, dict):
-            office_location = _coerce_text(office.get("location", ""))
-            if office_location:
-                return office_location
-            office_name = _coerce_text(office.get("name", ""))
-            if office_name:
-                return office_name
 
+def _employment_type(job: Dict[str, Any]) -> str:
+    # Some boards mark interns as full-time in Time Type and put the actual
+    # internship designation in a separate early-career or job-level field.
+    for key in ("Employment Type", "Early Career Time Type", "Job Level", "Time Type"):
+        values = _extract_metadata_values(job, key)
+        if key in {"Early Career Time Type", "Job Level"}:
+            values = [value for value in values if value.casefold() in {"intern", "internship", "co-op"}]
+        if values:
+            return " | ".join(values)
     return ""
 
+
+def looks_like_greenhouse_internship(job: Dict[str, Any]) -> bool:
+    return has_internship_signal(
+        clean_text(job.get("title")), _employment_type(job), str(job.get("content") or ""), is_html=True,
+    )
+
+
+def _location_name(job: Dict[str, Any]) -> str:
+    field = job.get("location")
+    if isinstance(field, dict):
+        field = field.get("name")
+    return clean_text(field) if isinstance(field, str) else ""
+
+
+def _extract_location(job: Dict[str, Any]) -> str:
+    locations = [name for name in _extract_metadata_values(job, "Job Posting Location") if not work_mode(name)]
+    if not locations:
+        locations = [_location_name(job)]
+    locations += _extract_metadata_values(job, "Additional Job Post Location")
+    labels = [name for name in unique_labels(locations) if not work_mode(name)]
+    if labels:
+        return " | ".join(labels)
+
+    offices = job.get("offices")
+    if not isinstance(offices, list):
+        return ""
+    office_labels = unique_labels([
+        office.get("location") or office.get("name") for office in offices if isinstance(office, dict)
+    ])
+    return " | ".join(name for name in office_labels if not work_mode(name))
+
+
 def _extract_team(job: Dict[str, Any]) -> str:
-    # Join department names into one readable team string.
-    departments = job.get("departments", [])
+    departments = job.get("departments")
     if not isinstance(departments, list):
         return ""
-
-    names: List[str] = []
-    for department in departments:
-        if not isinstance(department, dict):
-            continue
-        name = _coerce_text(department.get("name", ""))
-        if name:
-            names.append(name)
-
-    return " | ".join(names)
+    labels = unique_labels([dept.get("name") for dept in departments if isinstance(dept, dict)])
+    return " | ".join(labels)
 
 
 def _infer_remote_status(location: str, description: str, title: str) -> str:
-    # Infer remote status conservatively.
-    # Do not scan the full description because many postings include boilerplate
-    # that mentions remote work policies unrelated to the actual role location.
-    location_text = location.lower()
-    title_text = title.lower()
-    combined = f"{location_text} {title_text}"
-
-    if "in-office" in location_text or "in office" in location_text:
-        return "onsite"
-    if "on-site" in location_text or "onsite" in location_text:
-        return "onsite"
-    if "hybrid" in combined:
+    # A city alone is not a work arrangement. Avoid company policy boilerplate
+    # and titles such as "Remote Sensing Engineer".
+    if re.search(r"\bhybrid\b", location, re.I):
         return "hybrid"
-    if "remote" in combined:
-        return "remote"
-    if location:
+    if re.search(r"\b(?:in[- ]office|on[- ]?site)\b", location, re.I):
         return "onsite"
-    return ""
+    if re.search(r"\bremote\b", location, re.I):
+        return "remote"
+    label = re.search(r"\b(remote|hybrid|on[- ]?site|in[- ]office)(?:[)\]]|$)", title, re.I)
+    return work_mode(label.group(1)) if label else ""
 
 
 def fetch_greenhouse_jobs(
@@ -202,11 +189,13 @@ def fetch_greenhouse_jobs(
     if not isinstance(payload, dict):
         raise ValueError("Greenhouse jobs API returned a non-object payload.")
 
-    jobs = payload.get("jobs", [])
+    jobs = payload.get("jobs")
     if not isinstance(jobs, list):
         raise ValueError("Greenhouse jobs API returned a non-list jobs field.")
 
     normalized_jobs: List[Dict[str, Any]] = [item for item in jobs if isinstance(item, dict)]
+    if jobs and not normalized_jobs:
+        raise ValueError("Board returned no readable posting objects.")
 
     if limit is not None:
         normalized_jobs = normalized_jobs[:limit]
@@ -240,30 +229,33 @@ def normalize_greenhouse_job(
     company_name: str | None = None,
 ) -> Dict[str, Any]:
     # Normalize one Greenhouse job into the current InternLens processed schema.
-    source_job_id = _coerce_text(job.get("id", ""))
-    title = _coerce_text(job.get("title", ""))
-    work_mode_hint = _extract_work_mode_hint(job)
+    source_job_id = clean_text(job.get("id", ""))
+    title = clean_text(job.get("title", ""))
     location = _extract_location(job)
-    description = _strip_html(job.get("content", ""))
-    posting_date = _extract_posting_date(job.get("updated_at"))
-    source_url = _coerce_text(job.get("absolute_url", ""))
+    description = html_text(job.get("content"))
+    required, preferred = qualification_sections(description, bullets_only=True)
+    posting_date = _extract_posting_date(job.get("first_published") or job.get("updated_at"))
+    source_url = clean_text(job.get("absolute_url", ""))
     team = _extract_team(job)
-    remote_status = _infer_remote_status(work_mode_hint or location, description, title)
+    workplace = _extract_metadata_values(job, "Workplace Type") or _extract_metadata_values(job, "Job Posting Location")
+    remote_status = work_mode(workplace[0]) if len(workplace) == 1 else ""
+    if not remote_status:
+        remote_status = _infer_remote_status(_location_name(job) or location, description, title)
 
     return {
         "job_id": f"greenhouse_{_slugify(board_token)}_{source_job_id}",
         "source": "greenhouse",
         "source_site": board_token.strip(),
         "source_job_id": source_job_id,
-        "company": _coerce_text(company_name) or board_token.strip(),
+        "company": clean_text(company_name) or board_token.strip(),
         "title": title,
         "location": location,
         "description": description,
-        "min_qualifications": "",
-        "preferred_qualifications": "",
+        "min_qualifications": required,
+        "preferred_qualifications": preferred,
         "posting_date": posting_date,
         "sponsorship_info": extract_sponsorship_info(description),
-        "employment_type": "",
+        "employment_type": _employment_type(job),
         "source_url": source_url,
         "application_url": source_url,
         "remote_status": remote_status,
@@ -294,48 +286,3 @@ def save_processed_greenhouse_jobs(
         for job in jobs
     ]
     return save_job_snapshot(output_dir, normalized_jobs, project_root=project_root)
-
-def _extract_metadata_values(job: Dict[str, Any], target_name: str) -> List[str]:
-    # Extract values from a Greenhouse metadata entry by name.
-    metadata = job.get("metadata", [])
-    if not isinstance(metadata, list):
-        return []
-
-    values: List[str] = []
-
-    for item in metadata:
-        if not isinstance(item, dict):
-            continue
-
-        name = _coerce_text(item.get("name", ""))
-        if name.lower() != target_name.lower():
-            continue
-
-        raw_value = item.get("value")
-
-        if isinstance(raw_value, list):
-            for value in raw_value:
-                normalized = _coerce_text(value)
-                if normalized:
-                    values.append(normalized)
-        else:
-            normalized = _coerce_text(raw_value)
-            if normalized:
-                values.append(normalized)
-
-    # Preserve order while removing duplicates.
-    deduped: List[str] = []
-    seen = set()
-    for value in values:
-        if value not in seen:
-            deduped.append(value)
-            seen.add(value)
-
-    return deduped
-
-def _extract_work_mode_hint(job: Dict[str, Any]) -> str:
-    # Read the top-level Greenhouse location field as a work-mode hint.
-    location = job.get("location", {})
-    if isinstance(location, dict):
-        return _coerce_text(location.get("name", ""))
-    return ""

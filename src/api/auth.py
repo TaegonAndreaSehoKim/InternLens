@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
@@ -21,7 +22,7 @@ class AuthSettings:
 
 def auth_settings_from_env() -> AuthSettings:
     return AuthSettings(
-        mode=env_value("INTERNLENS_AUTH_MODE", "dev").lower(),
+        mode=os.getenv("INTERNLENS_AUTH_MODE", "dev").strip().lower(),
         cognito_region=env_value("INTERNLENS_COGNITO_REGION", ""),
         cognito_user_pool_id=env_value("INTERNLENS_COGNITO_USER_POOL_ID", ""),
         cognito_app_client_id=env_value("INTERNLENS_COGNITO_APP_CLIENT_ID", ""),
@@ -54,12 +55,14 @@ class CognitoTokenVerifier:
         self._jwks_clients: Dict[str, PyJWKClient] = {}
 
     def verify(self, token: str, settings: AuthSettings) -> str:
-        if not settings.cognito_region or not settings.cognito_user_pool_id:
+        if not (settings.cognito_region and settings.cognito_user_pool_id and settings.cognito_app_client_id):
             raise HTTPException(status_code=500, detail="Cognito authentication is not configured.")
 
         issuer = cognito_issuer(settings.cognito_region, settings.cognito_user_pool_id)
         jwks_url = f"{issuer}/.well-known/jwks.json"
-        jwks_client = self._jwks_clients.setdefault(jwks_url, PyJWKClient(jwks_url))
+        if jwks_url not in self._jwks_clients:
+            self._jwks_clients[jwks_url] = PyJWKClient(jwks_url)
+        jwks_client = self._jwks_clients[jwks_url]
 
         try:
             signing_key = jwks_client.get_signing_key_from_jwt(token).key
@@ -77,11 +80,9 @@ class CognitoTokenVerifier:
         if token_use not in {"access", "id"}:
             raise HTTPException(status_code=401, detail="Unsupported Cognito token type.")
 
-        if settings.cognito_app_client_id:
-            if token_use == "id" and claims.get("aud") != settings.cognito_app_client_id:
-                raise HTTPException(status_code=401, detail="Token audience does not match this app.")
-            if token_use == "access" and claims.get("client_id") != settings.cognito_app_client_id:
-                raise HTTPException(status_code=401, detail="Token client does not match this app.")
+        client_id = claims.get("aud" if token_use == "id" else "client_id")
+        if client_id != settings.cognito_app_client_id:
+            raise HTTPException(status_code=401, detail="Token audience does not match this app.")
 
         return _user_id_from_claims(claims)
 
@@ -100,6 +101,16 @@ def current_user_id(
         if token is None:
             raise HTTPException(status_code=401, detail="Missing bearer authentication token.")
         return _COGNITO_VERIFIER.verify(token, settings)
+
+    if settings.mode != "dev":
+        raise HTTPException(status_code=500, detail="Invalid authentication mode configuration.")
+
+    # A signed-in browser must never read or write the shared dev account.
+    if authorization:
+        raise HTTPException(
+            status_code=409,
+            detail="The API is in dev mode. Match the frontend and API authentication settings.",
+        )
 
     normalized = str(x_internlens_user_id or DEFAULT_USER_ID).strip()
     return normalized or DEFAULT_USER_ID

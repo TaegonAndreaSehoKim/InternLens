@@ -1,19 +1,27 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import zipfile
 from pathlib import Path
 from typing import Iterable, Sequence
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.append(str(PROJECT_ROOT))
+
+from src.api.settings import ACQUIRED_JOBS_DIR, PROCESSED_JOBS_DIR, default_jobs_dir
+
+
 DEFAULT_OUTPUT_FILE = Path("outputs/internlens_eb_backend.zip")
+RUNTIME_REQUIREMENTS = Path("requirements-runtime.txt")
 RUNTIME_PATHS = (
     Path("Procfile"),
-    Path("requirements.txt"),
+    RUNTIME_REQUIREMENTS,
     Path("src"),
 )
-JOBS_PATH = Path("data/processed/jobs")
+JOBS_PATH = Path(PROCESSED_JOBS_DIR)
 REQUIRED_ARCHIVE_FILES = (
     "Procfile",
     "requirements.txt",
@@ -70,13 +78,20 @@ def _iter_files(path: Path) -> Iterable[Path]:
 
 
 def _archive_name(path: Path, project_root: Path) -> str:
-    return path.relative_to(project_root).as_posix()
+    relative_path = path.relative_to(project_root)
+    # Elastic Beanstalk installs requirements.txt at the archive root.
+    if relative_path == RUNTIME_REQUIREMENTS:
+        return "requirements.txt"
+    # The deployed runtime expects a single corpus at its existing path.
+    if relative_path.is_relative_to(ACQUIRED_JOBS_DIR):
+        return (JOBS_PATH / relative_path.relative_to(ACQUIRED_JOBS_DIR)).as_posix()
+    return relative_path.as_posix()
 
 
-def _build_include_paths(*, include_jobs: bool) -> list[Path]:
+def _build_include_paths(project_root: Path, *, include_jobs: bool) -> list[Path]:
     paths = list(RUNTIME_PATHS)
     if include_jobs:
-        paths.append(JOBS_PATH)
+        paths.append(Path(default_jobs_dir(project_root)))
     return paths
 
 
@@ -92,7 +107,7 @@ def build_source_bundle(
     _assert_within_project(output_path, project_root)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    include_paths = _build_include_paths(include_jobs=include_jobs)
+    include_paths = _build_include_paths(project_root, include_jobs=include_jobs)
     files: list[Path] = []
     for relative_path in include_paths:
         source_path = (project_root / relative_path).resolve()

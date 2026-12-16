@@ -1,6 +1,15 @@
 from pathlib import Path
 
 
+def test_builds_install_test_dependencies_before_testing() -> None:
+    for path in ("buildspec.yml", "buildspec.weekly-refresh.yml", ".github/workflows/python-tests.yml"):
+        spec = Path(path).read_text(encoding="utf-8")
+        assert spec.index("python -m pip install -r requirements.txt") < spec.index("python -m pip check")
+        assert spec.index("python -m pip check") < spec.index("python -m pytest -q")
+    refresh = Path(".github/workflows/refresh-job-corpus.yml").read_text(encoding="utf-8")
+    assert "python -m pip install -r requirements-runtime.txt" in refresh
+
+
 def test_push_buildspec_gates_deployment_on_tests_and_fresh_corpus() -> None:
     buildspec = Path("buildspec.yml").read_text(encoding="utf-8")
     commands = (
@@ -11,11 +20,14 @@ def test_push_buildspec_gates_deployment_on_tests_and_fresh_corpus() -> None:
         'python scripts/check_corpus_health.py --min-active-jobs "${MIN_ACTIVE_JOBS:-1}"'
         " --output-file outputs/corpus_health.json",
         "python scripts/package_eb.py",
+        "python -m zipfile -e outputs/internlens_eb_backend.zip eb-runtime",
     )
 
     positions = [buildspec.index(command) for command in commands]
     assert positions == sorted(positions)
     artifact_files = buildspec.split("artifacts:", 1)[1]
+    assert "  base-directory: eb-runtime" in artifact_files
+    assert "    - requirements.txt" in artifact_files
     assert "    - data/processed/jobs/**/*" in artifact_files
     assert "outputs/" not in artifact_files
     assert "data/raw/" not in artifact_files

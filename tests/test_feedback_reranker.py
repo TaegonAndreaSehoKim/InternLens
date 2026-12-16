@@ -1,3 +1,5 @@
+import pytest
+
 from src.preprocessing.job_parser import load_all_job_postings
 from src.ranking.baseline_scorer import rank_jobs
 from src.ranking.feedback_reranker import (
@@ -112,3 +114,55 @@ def test_apply_feedback_reranking_includes_explanation_keys() -> None:
     assert "adjustment" in explanation
     assert "shared_title_tokens" in explanation
     assert "shared_skill_tokens" in explanation
+
+
+@pytest.mark.parametrize(("label", "base", "expected"), [
+    ("applied", 80.0, 89.0),
+    ("applied", 99.0, 100.0),
+    ("skipped", 2.0, 0.0),
+])
+def test_feedback_uses_qualification_fields_from_both_raw_jobs_and_respects_scale(label, base, expected):
+    jobs = [
+        {"job_id": "source", "title": "Research Intern", "min_qualifications": "ML"},
+        {"job_id": "target", "title": "Backend Developer Internship", "description": "Machine learning"},
+    ]
+    ranked = [
+        {"job_id": job["job_id"], "title": job["title"], "score": base,
+         "action_label": "Apply Later", "blocking_issues": []}
+        for job in jobs
+    ]
+    feedback = {"events": [{"job_id": "source", "feedback_label": label}]}
+    results = {row["job_id"]: row for row in apply_feedback_reranking(ranked, jobs, feedback)}
+    target = results["target"]
+    assert target["reranked_score"] == expected
+    assert target["feedback_adjustment"] == expected - base
+    assert target["feedback_explanations"][0]["adjustment"] == expected - base
+    assert target["feedback_explanations"][0]["shared_skill_tokens"] == ["machine learning"]
+    assert target["feedback_explanations"][0]["shared_title_tokens"] == []
+    assert results["source"]["feedback_adjustment"] == 0
+    assert "feedback_adjustment" not in ranked[0]
+
+
+def test_unmatched_feedback_preserves_internship_priority_before_score():
+    base = {"action_label": "Apply Later", "blocking_issues": []}
+    ranked = [
+        {**base, "job_id": "explicit", "title": "Platform Intern", "score": 53,
+         "component_scores": {"internship_bonus": 1.0}},
+        {**base, "job_id": "description", "title": "Platform", "score": 68,
+         "component_scores": {"internship_bonus": 0.33}},
+    ]
+    feedback = {"events": [{"job_id": "expired", "feedback_label": "saved"}]}
+    results = apply_feedback_reranking(ranked, [], feedback)
+    assert [row["job_id"] for row in results] == ["explicit", "description"]
+
+
+def test_long_histories_do_not_overwhelm_fit_or_inflate_all_scores_to_100():
+    source = {"title": "Backend Engineer Intern", "min_qualifications": "Python"}
+    jobs = [{**source, "job_id": str(i)} for i in range(20)]
+    feedback = {"events": [{"job_id": job["job_id"], "feedback_label": "applied"} for job in jobs]}
+    target = {**source, "job_id": "target", "score": 55, "action_label": "Apply Later", "blocking_issues": []}
+    result = apply_feedback_reranking([target], [*jobs, target], feedback)[0]
+    assert result["feedback_adjustment"] == 15.0
+    assert result["reranked_score"] == 70.0
+    assert len(result["feedback_explanations"]) == 3
+    assert result["feedback_explanations"][0]["adjustment"] == 0.75

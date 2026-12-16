@@ -1,20 +1,17 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "./App";
+import { JobCard } from "./jobs/JobCard";
+import { JobDetailModal } from "./jobs/JobDetailModal";
+import { ProfilePanel, ProfileQuality } from "./profile/ProfilePanel";
+import { AuthDialog } from "./auth/AuthDialog";
+import { RecommendationPanel } from "./jobs/RecommendationPanel";
+import { ResumeImportReview } from "./profile/ResumeImportReview";
+import { scoreExplanation } from "./jobs/matchSignals";
 import {
-  App,
-  AuthDialog,
-  JobCard,
-  JobDetailModal,
-  ProfilePanel,
-  ProfileQuality,
-  RecommendationPanel,
-  ResumeImportReview,
-  applyResumeSuggestionToForm,
-  clearResumeImportBackground,
-  mergeParsedProfileForm,
-  removeResumeSuggestion,
-  scoreExplanation
-} from "./main.jsx";
+  applyResumeSuggestionToForm, acceptRemainingSuggestions,
+  mergeParsedProfileForm, removeResumeSuggestion
+} from "./profile/resume";
 import { clearStoredState, writeStoredState } from "./uiState";
 
 const baseJob = {
@@ -126,6 +123,17 @@ describe("main UI components", () => {
     expect(html).toContain("Role");
     expect(html).toContain("Score explanation:");
     expect(html).not.toContain("Less detail");
+  });
+
+  it("explains eligibility concerns and the impact of previous feedback", () => {
+    const job = {
+      ...baseJob, blocking_issues: ["Requires a PhD"], feedback_adjustment: -3,
+      feedback_explanations: [{ source_job_id: "earlier", source_job_title: "Prior role", feedback_label: "skipped", adjustment: -3 }]
+    };
+    const html = renderToStaticMarkup(<JobCard job={job} expanded />);
+    expect(html).toContain("Requires a PhD");
+    expect(html).toContain("Feedback adjustment -3 points");
+    expect(html).toContain("Prior role (skipped)");
   });
 
   it("shows full recommendation evidence when expanded", () => {
@@ -386,24 +394,15 @@ describe("main UI components", () => {
     expect(updated.major).toBe("Computer Science");
   });
 
-  it("clears additional background when a resume is imported", () => {
-    const updated = clearResumeImportBackground({
-      resume_text: "Manual background that should be cleared after upload.",
-      degree_level: "Bachelor's",
-      major: "Computer Science",
-      grad_date: "",
-      preferred_roles: "",
-      preferred_locations: "",
-      target_industries: "",
-      sponsorship_need: false,
-      extracted_skills: "Python",
-      years_of_experience: 1,
-      notes: ""
-    });
-
-    expect(updated.resume_text).toBe("");
-    expect(updated.major).toBe("Computer Science");
-    expect(updated.extracted_skills).toBe("Python");
+  it("preserves manual context and skips dismissed suggestions when accepting the rest", () => {
+    const skipped = { field: "extracted_skills", value: "Java" };
+    const review = {
+      parsed_profile: { extracted_skills: ["Java", "SQL"] },
+      suggestions: { extracted_skills: [skipped, { field: "extracted_skills", value: "SQL" }] }
+    };
+    const remaining = removeResumeSuggestion(review, "extracted_skills", skipped);
+    const form = { resume_text: "My own background.", extracted_skills: "Python" };
+    expect(acceptRemainingSuggestions(form, remaining)).toEqual({ ...form, extracted_skills: "Python, SQL" });
   });
 
   it("removes accepted or skipped resume suggestions from the review list", () => {
@@ -461,6 +460,10 @@ describe("main UI components", () => {
   it("builds a plain-language score explanation from match signals", () => {
     expect(scoreExplanation(baseJob)).toContain("matched Python, React");
     expect(scoreExplanation(baseJob)).toContain("missing or unclear AWS");
+    const openSearch = scoreExplanation({ component_scores: { role_score: 1, internship_bonus: 1 } });
+    expect(openSearch).toContain("strong internship signal");
+    expect(openSearch).not.toContain("signal signal");
+    expect(openSearch).not.toContain("role");
   });
 
   it("keeps skill-gap add actions wired on cards", () => {

@@ -77,3 +77,13 @@ describe("API authentication", () => {
     expect(fetchRequest.mock.calls[0][1].headers.has("Authorization")).toBe(false);
   });
 });
+
+it("surfaces FastAPI validation messages and normalizes trailing slashes", async () => {
+  const fetchRequest = vi.fn().mockResolvedValue(jsonResponse(422, {
+    detail: [{ loc: ["body", "grad_date"], msg: "Invalid date" }]
+  }));
+  const api = createApiClient({ baseUrl: "https://api.example/", fetchRequest });
+  await expect(api("/me/profile")).rejects.toThrow(/grad_date.*Invalid date/);
+  expect(fetchRequest.mock.calls[0][0]).toBe("https://api.example/me/profile");
+  expect(fetchRequest.mock.calls[0][1].headers.has("Content-Type")).toBe(false);
+});

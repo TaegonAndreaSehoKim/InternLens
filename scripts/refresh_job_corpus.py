@@ -11,13 +11,14 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
 
+from src.ingestion.acquisition import Policy, acquire
 from scripts.fetch_greenhouse_registry import run_registry_fetch as run_greenhouse_registry_fetch
 from scripts.fetch_lever_registry import run_registry_fetch as run_lever_registry_fetch
 
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Refresh the processed internship corpus from Lever and Greenhouse registry sources."
+        description="Discover employers and verify internships on Greenhouse, Lever and Ashby."
     )
     parser.add_argument(
         "--timeout",
@@ -60,7 +61,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--max-failed-sources",
         type=int,
-        default=0,
+        default=None,
         help="Maximum source board failures allowed after retries.",
     )
     parser.add_argument(
@@ -68,6 +69,12 @@ def _parse_args() -> argparse.Namespace:
         default=None,
         help="Optional JSON refresh report path, relative to the project root.",
     )
+    parser.add_argument("--discovery-budget", type=int, default=36, help="Extra boards to verify per run. Zero skips the directory.")
+    parser.add_argument("--workers", type=int, default=4, help="Concurrent board requests (1-8).")
+    parser.add_argument("--min-active-jobs", type=int, default=10, help="Minimum unique, freshly verified jobs.")
+    parser.add_argument("--min-companies", type=int, default=3, help="Minimum freshly verified employers.")
+    parser.add_argument("--dry-run", action="store_true", help="Run discovery and checks without publishing jobs.")
+    parser.add_argument("--registry-only", action="store_true", help="Legacy Greenhouse/Lever refresh into data/processed/jobs. Also implied by source-specific flags or --limit.")
     return parser.parse_args()
 
 
@@ -102,9 +109,44 @@ def _source_records(summary: Dict[str, Any], key: str) -> List[Dict[str, Any]]:
     return [record for record in records if isinstance(record, dict)]
 
 
-def run_refresh(args: argparse.Namespace) -> Dict[str, Any]:
+def run_refresh(args: argparse.Namespace) -> dict:
+    report_path = _resolve_project_path(args.report_file).resolve() if getattr(args, "report_file", None) else None
+    if report_path and report_path.is_relative_to((PROJECT_ROOT / "data" / "acquired").resolve()):
+        raise ValueError("Store the refresh report outside data/acquired.")
+    if (args.registry_only or args.greenhouse_only or args.lever_only or args.greenhouse_all_jobs
+            or args.include_inactive or args.limit is not None):
+        if getattr(args, "dry_run", False):
+            raise ValueError("--dry-run is only available for the discovery workflow.")
+        return _run_registry_refresh(args)
+
+    policy = Policy(
+        discovery_budget=args.discovery_budget, workers=args.workers, timeout=args.timeout,
+        min_successful_sources=args.min_successful_sources,
+        max_failed_sources=2 if args.max_failed_sources is None else args.max_failed_sources,
+        min_active_jobs=args.min_active_jobs, min_companies=args.min_companies,
+    )
+    report = acquire(PROJECT_ROOT, policy, dry_run=args.dry_run)
+    if report_path:
+        _write_report(report_path, report)
+    discovery = report["discovery"]
+    print(f"Directory: {discovery['status']} ({discovery['candidates']} candidates)")
+    if discovery.get("error"):
+        print(discovery["error"])
+    print(f"Boards: {report['entries_selected']} selected, {report['productive_source_count']} productive, "
+          f"{report['failed_source_count']} failed")
+    for failure in report["failed_sources"]:
+        print(f"Failed {failure['provider']}/{failure['board']}: {failure['error']}")
+    print(f"Scanned {report['scanned']} postings. Verified {report['verified_jobs']} internships "
+          f"at {report['verified_companies']} companies. Retained {report['retained_jobs']} unexpired jobs.")
+    print(f"Snapshot: {report['total_processed_jobs']} jobs, {report['new_jobs']} new, "
+          f"{report['removed_jobs']} removed, {report['duplicates']} duplicates suppressed")
+    print("Published data/acquired/jobs" if report["published"] else "Snapshot unchanged")
+    return report
+
+
+def _run_registry_refresh(args: argparse.Namespace) -> Dict[str, Any]:
     min_successful_sources = int(getattr(args, "min_successful_sources", 1))
-    max_failed_sources = int(getattr(args, "max_failed_sources", 0))
+    max_failed_sources = int(getattr(args, "max_failed_sources", None) or 0)
 
     if min_successful_sources < 0:
         raise ValueError("--min-successful-sources must be greater than or equal to 0.")
@@ -212,6 +254,8 @@ def main() -> None:
     args = _parse_args()
     report = run_refresh(args)
 
+    if report.get("violations"):
+        raise SystemExit("Corpus refresh policy failed: " + " ".join(report["violations"]))
     if not report["ok"]:
         raise SystemExit(
             "Corpus refresh policy failed: "

@@ -4,8 +4,10 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
 
+from src.ranking.baseline_scorer import ranking_sort_key
+from src.ranking.signals import extract_skills, role_tokens
 
-# Keep the first version intentionally small and interpretable.
+
 VALID_FEEDBACK_LABELS = {"applied", "saved", "skipped"}
 
 # Positive feedback boosts similar jobs, while skipped feedback lowers them.
@@ -15,42 +17,11 @@ FEEDBACK_WEIGHTS = {
     "skipped": -0.75,
 }
 
-ACTION_PRIORITY = {
-    "Apply Now": 0,
-    "Apply Later": 1,
-    "Skip": 2,
-}
-
-# Reuse a small, explicit skill vocabulary so feedback similarity
-# focuses on meaningful signals instead of generic text tokens.
-KNOWN_SKILL_PHRASES = {
-    "python",
-    "pytorch",
-    "machine learning",
-    "data analysis",
-    "sql",
-    "aws",
-    "docker",
-    "deep learning",
-    "statistics",
-    "recommendation systems",
-    "kubernetes",
-}
-
-# Ignore generic title words so feedback similarity is driven more by
-# meaningful specialization words than by common role boilerplate.
-GENERIC_ROLE_TOKENS = {
-    "intern",
-    "engineer",
-    "scientist",
-    "software",
-    "developer",
-    "research",
-    "role",
-    "position",
-}
+# Generic role words alone should not spread feedback between unrelated teams.
+GENERIC_ROLE_TOKENS = {"engineer", "scientist", "research", "role", "position"}
 
 MAX_FEEDBACK_EXPLANATIONS = 3
+MAX_FEEDBACK_POINTS = 15.0
 
 
 def _normalize_text(text: str) -> str:
@@ -58,41 +29,14 @@ def _normalize_text(text: str) -> str:
     return " ".join(text.lower().strip().split())
 
 
-def _tokenize_title(title: str) -> Set[str]:
-    """Split a job title into a set of normalized tokens."""
-    return set(_normalize_text(title).split())
-
-
-def _meaningful_title_tokens(title: str) -> Set[str]:
-    """Keep only title tokens that carry specialization signal."""
+def _job_features(job: Dict[str, Any]) -> Dict[str, Set[str]]:
+    text = " | ".join(str(job.get(field, "")) for field in (
+        "title", "min_qualifications", "preferred_qualifications", "description",
+    ))
     return {
-        token
-        for token in _tokenize_title(title)
-        if token and token not in GENERIC_ROLE_TOKENS
+        "title_tokens": role_tokens(job["title"]) - GENERIC_ROLE_TOKENS,
+        "skill_tokens": extract_skills(text),
     }
-
-
-def _extract_job_skill_set(job: Dict[str, Any]) -> Set[str]:
-    """
-    Extract a conservative skill set from the job record by matching
-    against a small known skill phrase vocabulary.
-    """
-    combined_text = " ".join(
-        [
-            str(job.get("title", "")),
-            str(job.get("description", "")),
-            str(job.get("min_qualifications", "")),
-            str(job.get("preferred_qualifications", "")),
-        ]
-    ).lower()
-
-    matched_skills = {
-        skill_phrase
-        for skill_phrase in KNOWN_SKILL_PHRASES
-        if skill_phrase in combined_text
-    }
-
-    return matched_skills
 
 
 def normalize_feedback_profile(feedback: Dict[str, Any]) -> Dict[str, Any]:
@@ -157,8 +101,7 @@ def build_feedback_lookup(
         feedback_lookup[job_id] = {
             "feedback_label": event["feedback_label"],
             "job_title": job["title"],
-            "title_tokens": _meaningful_title_tokens(job["title"]),
-            "skill_tokens": _extract_job_skill_set(job),
+            **_job_features(job),
         }
 
     return feedback_lookup
@@ -172,38 +115,31 @@ def _safe_ratio(numerator: int, denominator: int) -> float:
 
 
 def _compute_similarity_details(
-    current_job: Dict[str, Any],
+    current: Dict[str, Set[str]],
     feedback_job: Dict[str, Any],
 ) -> Tuple[float, List[str], List[str]]:
-    """Return similarity plus overlapping title/skill tokens for explanation."""
-    current_title_tokens = _meaningful_title_tokens(current_job["title"])
-    current_skill_tokens = _extract_job_skill_set(current_job)
+    """Compare the same normalized features on both sides of each pair."""
+    title_overlap = sorted(current["title_tokens"] & feedback_job["title_tokens"])
+    skill_overlap = sorted(current["skill_tokens"] & feedback_job["skill_tokens"])
 
-    title_overlap = sorted(current_title_tokens & feedback_job["title_tokens"])
-    skill_overlap = sorted(current_skill_tokens & feedback_job["skill_tokens"])
-
-    title_score = _safe_ratio(len(title_overlap), max(len(feedback_job["title_tokens"]), 1))
-    skill_score = _safe_ratio(len(skill_overlap), max(len(feedback_job["skill_tokens"]), 1))
-
-    # Put slightly more weight on skill overlap because it is more stable
-    # than generic job title wording.
-    similarity = (0.4 * title_score) + (0.6 * skill_score)
-    return similarity, title_overlap, skill_overlap
-
-
-def _compute_similarity(current_job: Dict[str, Any], feedback_job: Dict[str, Any]) -> float:
-    """Compatibility wrapper for simple similarity-only use cases."""
-    similarity, _, _ = _compute_similarity_details(current_job, feedback_job)
-    return similarity
+    title_score = _safe_ratio(len(title_overlap), len(feedback_job["title_tokens"]))
+    skill_score = _safe_ratio(len(skill_overlap), len(feedback_job["skill_tokens"]))
+    return (0.4 * title_score) + (0.6 * skill_score), title_overlap, skill_overlap
 
 
 def compute_feedback_adjustment(
     current_job: Dict[str, Any],
     feedback_lookup: Dict[str, Dict[str, Any]],
+    *,
+    base_score: float | None = None,
 ) -> Tuple[float, List[Dict[str, Any]]]:
     """Aggregate reranking adjustments and collect explanation snippets."""
-    adjustment = 0.0
+    total_similarity = 0.0
+    weighted_sum = 0.0
     explanations: List[Dict[str, Any]] = []
+    if not feedback_lookup:
+        return 0.0, explanations
+    current_features = _job_features(current_job)
 
     for feedback_job_id, feedback_job in feedback_lookup.items():
         # Do not use a job's own feedback event to rerank itself.
@@ -211,31 +147,41 @@ def compute_feedback_adjustment(
             continue
 
         similarity, title_overlap, skill_overlap = _compute_similarity_details(
-            current_job,
+            current_features,
             feedback_job,
         )
-        label_weight = FEEDBACK_WEIGHTS[feedback_job["feedback_label"]]
-        raw_contribution = similarity * label_weight * 15.0
-        adjustment += raw_contribution
-
-        # Skip zero-signal items so explanations stay concise.
         if similarity <= 0:
             continue
 
+        raw_contribution = similarity * FEEDBACK_WEIGHTS[feedback_job["feedback_label"]]
+        total_similarity += similarity
+        weighted_sum += raw_contribution
         explanations.append(
             {
                 "source_job_id": feedback_job_id,
                 "source_job_title": feedback_job["job_title"],
                 "feedback_label": feedback_job["feedback_label"],
                 "similarity": round(similarity, 3),
-                "adjustment": round(raw_contribution, 2),
+                "adjustment": raw_contribution,
                 "shared_title_tokens": title_overlap,
                 "shared_skill_tokens": skill_overlap,
             }
         )
 
+    # Keep weak matches proportional. Once evidence adds up to a full match,
+    # use a similarity-weighted average so long histories cannot swamp fit.
+    scale = MAX_FEEDBACK_POINTS / max(1.0, total_similarity)
+    if base_score is not None:
+        if weighted_sum > 0:
+            scale = min(scale, (100.0 - base_score) / weighted_sum)
+        elif weighted_sum < 0:
+            scale = min(scale, -base_score / weighted_sum)
+
     explanations.sort(key=lambda item: abs(item["adjustment"]), reverse=True)
-    return round(adjustment, 2), explanations[:MAX_FEEDBACK_EXPLANATIONS]
+    strongest = explanations[:MAX_FEEDBACK_EXPLANATIONS]
+    for item in strongest:
+        item["adjustment"] = round(item["adjustment"] * scale, 2)
+    return round(weighted_sum * scale, 2), strongest
 
 
 def apply_feedback_reranking(
@@ -245,22 +191,19 @@ def apply_feedback_reranking(
 ) -> List[Dict[str, Any]]:
     """Attach feedback-based score adjustments and return a reranked list."""
     feedback_lookup = build_feedback_lookup(jobs, feedback_profile)
+    postings = {job["job_id"]: job for job in jobs}
 
     reranked_results = []
     for ranked_job in ranked_jobs:
-        adjustment, explanations = compute_feedback_adjustment(ranked_job, feedback_lookup)
+        # Ranked results omit the description and qualification fields.
+        posting = postings.get(ranked_job["job_id"], ranked_job)
+        adjustment, explanations = compute_feedback_adjustment(
+            posting, feedback_lookup, base_score=ranked_job["score"],
+        )
         updated_job = dict(ranked_job)
         updated_job["feedback_adjustment"] = adjustment
-        updated_job["reranked_score"] = round(updated_job["score"] + adjustment, 2)
+        updated_job["reranked_score"] = round(ranked_job["score"] + adjustment, 2)
         updated_job["feedback_explanations"] = explanations
         reranked_results.append(updated_job)
 
-    return sorted(
-        reranked_results,
-        key=lambda job: (
-            ACTION_PRIORITY.get(job["action_label"], 99),
-            len(job["blocking_issues"]),
-            -job["reranked_score"],
-            job["title"],
-        ),
-    )
+    return sorted(reranked_results, key=ranking_sort_key)

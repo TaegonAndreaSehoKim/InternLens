@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { createApiClient } from "./apiClient";
 import { fetchCorpusReadiness } from "./corpusReadiness";
-import { CorpusReadinessNotice, DashboardPanel, RecommendationPanel } from "./main.jsx";
+import { CorpusReadinessNotice, DashboardPanel } from "./dashboard/DashboardPanel";
+import { RecommendationPanel } from "./jobs/RecommendationPanel";
 
 const unavailable = { status: "unavailable", active_job_count: 0, latest_fetched_at: "2026-07-08T00:00:00Z", message: "Refresh needed" };
 

@@ -5,9 +5,14 @@ env:
 
 phases:
   install:
+    runtime-versions:
+      python: "3.12"
     commands:
+      - python -m venv .build-env
+      - export PATH="$PWD/.build-env/bin:$PATH"
       - python -m pip install --upgrade pip
       - python -m pip install -r requirements.txt
+      - python -m pip check
   pre_build:
     commands:
       - ': "${EB_APPLICATION_NAME:?Set EB_APPLICATION_NAME to the Elastic Beanstalk application name}"'
@@ -38,5 +43,6 @@ artifacts:
     - outputs/internlens_eb_backend.zip
     - outputs/corpus_refresh_report.json
     - outputs/corpus_health.json
-    - data/processed/jobs/**/*
+    - data/acquired/jobs/**/*
+    - data/acquired/report.json
   discard-paths: no

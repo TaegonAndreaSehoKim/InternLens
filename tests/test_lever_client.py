@@ -230,3 +230,65 @@ def test_save_processed_lever_postings_removes_stale_files(tmp_path: Path) -> No
 
     assert not stale_file.exists()
     assert (stale_dir / "lever_rws_abc123.json").exists()
+
+
+def test_lever_preserves_secondary_locations_without_duplicates() -> None:
+    posting = {
+        "categories": {"location": "Austin, TX", "allLocations": ["Austin, TX ", None, {}, "London", "LONDON"]},
+        "workplaceType": "On-site",
+        "country": "US",
+    }
+    result = normalize_lever_posting(posting, "example")
+    assert result["location"] == "Austin, TX | London"
+    assert result["remote_status"] == "onsite"
+
+
+def test_lever_falls_back_to_country_and_recognizes_remote_location_label() -> None:
+    posting = {"categories": {"location": "Remote", "allLocations": "bad data"}, "country": "GB"}
+    result = normalize_lever_posting(posting, "example")
+    assert result["location"] == "GB"
+    assert result["remote_status"] == "remote"
+
+
+def test_lever_lists_preserve_sections_and_sponsorship_restrictions() -> None:
+    posting = {
+        "lists": [
+            {"text": "What We Value", "content": "<li>Experience with SQL</li>"},
+            {"text": "What We Require", "content": "<li><b>Python</b> &amp; Java</li><li>No sponsorship</li>"},
+            {"text": "Our Must Haves...", "contentPlain": "Bachelor's degree"},
+            {"text": "Benefits", "contentPlain": "Snacks"},
+        ],
+    }
+    normalized = normalize_lever_posting(posting, "example")
+    assert normalized["min_qualifications"] == "- Python & Java\n- No sponsorship\n\nBachelor's degree"
+    assert normalized["preferred_qualifications"] == "- Experience with SQL"
+    assert "No sponsorship" in normalized["sponsorship_info"]
+
+
+def test_lever_plain_sections_fill_missing_structured_fields() -> None:
+    posting = {
+        "descriptionPlain": (
+            "Requirements:\n• Python\n- SQL\nPreferred qualifications:\n"
+            "* Go\n* Java\nBenefits:\n- Lunch"
+        ),
+        "lists": [{"text": "What We Require", "contentPlain": "Python, SQL and R"}],
+    }
+    normalized = normalize_lever_posting(posting, "example")
+    assert normalized["min_qualifications"] == "Python, SQL and R"
+    assert normalized["preferred_qualifications"] == "Go\nJava"
+
+
+def test_lever_falls_back_to_html_when_plain_fields_are_empty() -> None:
+    posting = {
+        "descriptionPlain": " ",
+        "descriptionBody": "<h2>Requirements</h2><ul><li>Python</li></ul>",
+    }
+    normalized = normalize_lever_posting(posting, "example")
+    assert normalized["min_qualifications"] == "Python"
+    assert normalized["description"] == "Requirements\n- Python"
+
+@pytest.mark.parametrize("payload", [[None, 30]])
+def test_lever_unreadable_board_is_not_a_confirmed_closure(monkeypatch, payload):
+    monkeypatch.setattr("src.ingestion.lever_client.get_json_with_retry", lambda *a, **kw: payload)
+    with pytest.raises(ValueError):
+        fetch_lever_postings("demo")

@@ -13,7 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
 
-from src.discovery.source_discovery import utc_now_iso
+from src.timestamps import utc_now_iso
 
 
 DEFAULT_PROFILE = {

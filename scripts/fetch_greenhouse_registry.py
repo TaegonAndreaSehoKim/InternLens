@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
@@ -13,51 +12,15 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.ingestion.greenhouse_client import (
     fetch_greenhouse_jobs,
+    looks_like_greenhouse_internship,
     save_processed_greenhouse_jobs,
     save_raw_greenhouse_snapshot,
 )
 
 
-INTERNSHIP_TITLE_PATTERNS = [
-    r"\bintern\b",
-    r"\binternship\b",
-    r"\bco[- ]?op\b",
-]
-
-INTERNSHIP_CONTENT_PATTERNS = [
-    r"\bthis internship\b",
-    r"\binternship program\b",
-    r"\bsummer internship\b",
-    r"\bco[- ]?op program\b",
-    r"\bintern class\b",
-    r"\bintern cohort\b",
-]
-
-
-def _has_pattern_match(text: str, patterns: List[str]) -> bool:
-    # Return True when any regex pattern matches the given text.
-    return any(re.search(pattern, text) for pattern in patterns)
-
-
-def _looks_like_internship(job: Dict[str, Any]) -> bool:
-    # Keep jobs that look like internships based on stronger title/content rules.
-    title = str(job.get("title", "")).lower()
-    content = str(job.get("content", "")).lower()
-
-    # Title matches are the strongest signal.
-    if _has_pattern_match(title, INTERNSHIP_TITLE_PATTERNS):
-        return True
-
-    # Description matches are allowed only for strong internship phrases.
-    if _has_pattern_match(content, INTERNSHIP_CONTENT_PATTERNS):
-        return True
-
-    return False
-
-
 def _filter_internship_jobs(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     # Return only jobs that appear to be internship postings.
-    return [job for job in jobs if _looks_like_internship(job)]
+    return [job for job in jobs if looks_like_greenhouse_internship(job)]
 
 
 def _parse_args() -> argparse.Namespace:

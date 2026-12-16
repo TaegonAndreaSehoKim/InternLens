@@ -65,6 +65,19 @@ def test_filter_internship_jobs_does_not_match_internal_or_international_text() 
     assert [job["text"] for job in filtered] == ["Software Engineering Co-op"]
 
 
+def test_lever_single_board_and_registry_share_the_same_filter() -> None:
+    import scripts.fetch_lever_jobs as single_board
+
+    jobs = [
+        {"text": "Software Engineer", "categories": {"commitment": "Internship"}},
+        {"text": "Design Co-op"},
+        {"text": "Data Analyst", "descriptionBodyPlain": "This internship involves SQL."},
+        {"text": "Internal Tools Engineer", "descriptionPlain": "An international team."},
+        {"text": "Software Engineer", "descriptionPlain": "Previous internship experience required."},
+    ]
+    assert single_board._filter_internship_jobs(jobs) == registry_script._filter_internship_jobs(jobs) == jobs[:3]
+
+
 def test_load_registry_reads_valid_entries_and_skips_invalid_rows(tmp_path: Path) -> None:
     # Load valid registry rows and skip rows without a site_name.
     registry_path = tmp_path / "lever_targets.json"

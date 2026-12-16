@@ -3,7 +3,8 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App, RecommendationPanel } from "./main.jsx";
+import { App } from "./App";
+import { RecommendationPanel } from "./jobs/RecommendationPanel";
 import { readStoredState, writeStoredState } from "./uiState";
 
 const candidate = {
@@ -42,7 +43,10 @@ function workspaceApi({ readiness = "ready", failedAction = false, missingProfil
       body = status === 404 ? { detail: "Profile not found" } : options.body ? { ...candidate, ...JSON.parse(options.body) } : candidate;
     } else if (path === "/me/dashboard") body = dashboard();
     else if (path === "/me/recommend" || path === "/me/recommendations/run-1") body = { ...run, results: [{ ...job, user_job_state: state }] };
-    else if (path === "/me/jobs/job-1/action") {
+    else if (path === "/me/saved-jobs") {
+      body = { jobs: [{ state: "saved", job_id: "job-1", job_snapshot: { ...job, score: 71 },
+        source_run_id: "earlier-run" }] };
+    } else if (path === "/me/jobs/job-1/action") {
       if (failedAction) { status = 500; body = { detail: "Could not save this job" }; }
       else {
         const action = JSON.parse(options.body).action;
@@ -66,9 +70,29 @@ async function openWorkspace(options = {}) {
 }
 
 beforeEach(() => localStorage.clear());
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("workspace interactions", () => {
+  it.each(["true", "false"])("identifies demo jobs and keeps example profiles temporary (live=%s)", async (live) => {
+    vi.stubEnv("VITE_SAMPLE_MODE", "true");
+    vi.stubEnv("VITE_LIVE_MODE", live);
+    const user = userEvent.setup();
+    workspaceApi({ missingProfile: true });
+    render(<App accountUserId="account-a" />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Fill example" }).disabled).toBe(false));
+    if (live === "true") {
+      expect(screen.getByText("1 live job")).toBeTruthy();
+      expect(screen.getByText(/Your profile and job actions reset when the demo stops/)).toBeTruthy();
+      expect(screen.queryByText(/sample jobs/i)).toBeNull();
+    } else {
+      expect(screen.getByText("Sample data")).toBeTruthy();
+      expect(screen.getByText(/Try the sample jobs/)).toBeTruthy();
+    }
+    await user.click(screen.getByRole("button", { name: "Fill example" }));
+    expect(screen.getByRole("button", { name: "Save profile" }).disabled).toBe(false);
+    expect(localStorage.length).toBe(0);
+  });
+
   it("offers a readiness retry after an initial connection failure", async () => {
     const user = userEvent.setup();
     workspaceApi({ healthOffline: true });
@@ -97,6 +121,46 @@ describe("workspace interactions", () => {
     expect(actions).toEqual(["save", "apply", "clear", "dismiss", "clear"]);
   });
 
+  it("uses the saved job's score and source even with another shortlist open", async () => {
+    const { user, fetchMock } = await openWorkspace();
+    await user.click(screen.getByRole("button", { name: /Saved 0/ }));
+    await screen.findByRole("heading", { name: "Saved jobs" });
+    expect(screen.getByText("71")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Mark applied" }));
+    await screen.findByText("No saved jobs yet.");
+    const [, request] = fetchMock.mock.calls.find(([url]) => url.endsWith("/action"));
+    expect(JSON.parse(request.body)).toEqual({ action: "apply", run_id: "earlier-run" });
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith("/recommendations/run-1"))).toHaveLength(1);
+  });
+
+  it("recovers unsaved profile edits, with an explicit way back to the saved profile", async () => {
+    const { user, unmount } = await openWorkspace();
+    expect(readStoredState("account-a").form).toBeUndefined();
+    await user.click(screen.getByRole("button", { name: "Edit profile" }));
+    const field = screen.getByLabelText("Additional background");
+    await user.clear(field);
+    await user.type(field, "Unsaved draft");
+    unmount();
+    render(<App accountUserId="account-a" />);
+    await screen.findByRole("heading", { name: "Edit your profile" });
+    expect(screen.getByLabelText("Additional background").value).toBe("Unsaved draft");
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    await user.click(screen.getByRole("button", { name: "Edit profile" }));
+    expect(screen.getByLabelText("Additional background").value).toBe(candidate.resume_text);
+  });
+
+  it("ignores a late job response after its dialog was closed", async () => {
+    const { user, fetchMock } = await openWorkspace();
+    let finish;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    await user.click(screen.getByRole("button", { name: "Details" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(fetchMock.mock.calls.at(-1)[1].signal.aborted).toBe(true);
+    finish({ ok: true, json: async () => job });
+    await user.click(screen.getByRole("button", { name: "More detail" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("keeps a failed job action retryable without displaying a saved state", async () => {
     const { user } = await openWorkspace({ failedAction: true });
     const card = within(screen.getByRole("heading", { name: job.title }).closest("article"));
@@ -123,7 +187,7 @@ describe("workspace interactions", () => {
     await screen.findByDisplayValue("Account A private draft");
     view.rerender(<App key="b" accountUserId="account-b" />);
     await waitFor(() => expect(screen.queryByDisplayValue("Account A private draft")).toBeNull());
-    expect(readStoredState("account-b").form.resume_text).toBe("");
+    await waitFor(() => expect(readStoredState("account-b").form?.resume_text).toBe(""));
   });
 
   it("runs a new shortlist only after checking current job data", async () => {

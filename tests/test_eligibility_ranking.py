@@ -33,6 +33,8 @@ def job(**overrides):
     ("description", "A Ph.D. is preferred but not required."),
     ("description", "Bachelor, Master or PhD students welcome."),
     ("min_qualifications", "Currently pursuing a master's or Ph.D. degree."),
+    ("min_qualifications", "Enrolled in a Masters or PhD program in Computer Science."),
+    ("min_qualifications", "Pursuing a Bachelors or PhD degree."),
     ("min_qualifications", "A PhD is not required."),
     ("title", "MS/PhD Software Engineering Intern"),
     ("description", "Our team includes PhD researchers."),
@@ -42,6 +44,16 @@ def test_optional_or_alternative_phd_does_not_block(field, text):
     result = score_job(PROFILE, job(**{field: text}), now=NOW)
     assert "This role appears to require a PhD" not in result["blocking_issues"]
     assert result["action_label"] != "Skip"
+
+
+@pytest.mark.parametrize("heading,blocked", [("We prefer", False), ("You have", True)])
+def test_greenhouse_preferred_bullets_in_full_description_are_not_requirements(heading, blocked):
+    posting = normalize_greenhouse_job({
+        "title": "Software Engineering Intern",
+        "content": f"<h3>{heading}:</h3><ul><li>Currently pursuing a PhD in computer science.</li></ul>",
+    }, "example", fetched_at=NOW)
+    result = score_job(PROFILE, posting, now=NOW)
+    assert ("This role appears to require a PhD" in result["blocking_issues"]) is blocked
 
 
 @pytest.mark.parametrize("field,text", [
@@ -131,7 +143,8 @@ def test_ats_degree_requirements_survive_loading_without_blocking_alternatives(t
     assert ("This role appears to require a PhD" in result["blocking_issues"]) is blocked
 
 
-def test_detail_and_recommendation_api_agree_about_degree_and_sponsorship(tmp_path):
+def test_detail_and_recommendation_api_agree_about_degree_and_sponsorship(tmp_path, monkeypatch):
+    monkeypatch.setattr("src.api.app.DEFAULT_API_JOBS_DIR", str(tmp_path))
     posting = job(description="Python internship. A PhD is preferred but not required. Visa sponsorship is not available.")
     (tmp_path / "job.json").write_text(json.dumps(posting), encoding="utf-8")
     client = TestClient(app)

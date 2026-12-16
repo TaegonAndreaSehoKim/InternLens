@@ -12,34 +12,15 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.ingestion.lever_client import (
     fetch_lever_postings,
+    looks_like_lever_internship,
     save_processed_lever_postings,
     save_raw_lever_snapshot,
 )
 
-def _looks_like_internship(job: Dict[str, Any]) -> bool:
-    # Keep postings that look like internships based on title, description, or commitment text.
-    title = str(job.get("text", "")).lower()
-    description = str(job.get("descriptionPlain", "")).lower()
-
-    categories = job.get("categories", {})
-    commitment = ""
-    if isinstance(categories, dict):
-        commitment = str(categories.get("commitment", "")).lower()
-
-    combined = f"{title} {description} {commitment}"
-
-    internship_keywords = [
-        "intern",
-        "internship",
-        "summer intern",
-        "student intern",
-    ]
-
-    return any(keyword in combined for keyword in internship_keywords)
 
 def _filter_internship_jobs(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     # Return only jobs that appear to be internship postings.
-    return [job for job in jobs if _looks_like_internship(job)]
+    return [job for job in jobs if looks_like_lever_internship(job)]
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Fetch public Lever job postings.")

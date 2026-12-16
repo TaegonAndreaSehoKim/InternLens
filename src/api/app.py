@@ -5,19 +5,20 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
 
+from src.api.dashboard import build_dashboard_next_actions, build_profile_activity, build_profile_summary
 from src.api.models import (
     DEFAULT_API_JOBS_DIR,
     CandidateProfilePayload,
     AccountProfilePayload,
     ResumeParseResponse,
-    FeedbackEventPayload,
     FeedbackProfilePayload,
     RecommendRequest,
     ProfileUpdatePayload,
@@ -27,21 +28,17 @@ from src.api.models import (
     JobStateRequest,
     JobActionRequest,
     ProfileRecommendRequest,
-    FeedbackExplanation,
     JobResult,
     RecommendOverview,
     CorpusReadinessResponse,
     RecommendResponse,
     RecommendationRunSummary,
     RecommendationRunListResponse,
-    StoredJobStateSnapshot,
     StoredJobState,
     StoredJobStateListResponse,
     JobActionResponse,
     ProfileSummaryResponse,
-    ProfileActivityItem,
     ProfileActivityResponse,
-    DashboardNextAction,
     ProfileDashboardResponse,
     JobDetailResponse,
 )
@@ -52,10 +49,13 @@ from src.preprocessing.profile_parser import (
     load_candidate_profile,
     normalize_candidate_profile,
 )
-from src.preprocessing.resume_parser import parse_resume_file
+from src.preprocessing.resume_parser import MAX_RESUME_BYTES, parse_resume_file
 from src.storage.job_index import job_index
 from src.storage.profile_store import (
     DEFAULT_USER_ID,
+    ProfileHistory,
+    ProfileNotFound,
+    get_profile_history,
     add_feedback_events,
     clear_profile_job_state,
     create_recommendation_run,
@@ -63,6 +63,7 @@ from src.storage.profile_store import (
     default_database_path,
     get_recommendation_run,
     get_feedback_events,
+    get_job_annotations,
     get_profile_job_state,
     get_profile,
     list_profile_job_states,
@@ -71,19 +72,26 @@ from src.storage.profile_store import (
     update_profile,
 )
 from src.api.auth import current_user_id
-from src.ranking.output_filters import filter_results_for_output, truncate_results
+from src.ranking.pipeline import build_shortlist
 from src.ranking.baseline_scorer import (
     _has_description_internship_signal,
     _has_explicit_internship_signal,
     _looks_like_senior_role,
-    rank_jobs,
 )
 from src.ranking.feedback_reranker import (
-    apply_feedback_reranking,
     load_feedback_profile,
     normalize_feedback_profile,
 )
-from src.api.settings import DEFAULT_CORS_ORIGINS, env_list, env_value, resolve_project_path
+from src.api.settings import (
+    DEFAULT_CORS_ORIGINS,
+    SAMPLE_FEEDBACK,
+    SAMPLE_PROFILE,
+    env_list,
+    env_value,
+    resolve_jobs_directory,
+    resolve_project_path,
+    resolve_sample_file,
+)
 
 
 CORS_ORIGINS = env_list("INTERNLENS_CORS_ORIGINS", DEFAULT_CORS_ORIGINS)
@@ -101,6 +109,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(Exception)
+async def unexpected_server_error(request: Request, exc: Exception) -> JSONResponse:
+    # ASGI logs the exception. Keep filesystem, parser and database details private.
+    return JSONResponse(status_code=500, content={"detail": "Unexpected server error. Please try again."})
 
 
 PROFILE_FIELDS = (
@@ -195,9 +209,7 @@ def _build_user_summary(job: Dict[str, Any]) -> str:
     reasons = job.get("reasons", [])
 
     if eligibility_status == "blocked":
-        if reasons:
-            return f"{fit_level.capitalize()} fit, but currently blocked: {reasons[0]}"
-        return f"{fit_level.capitalize()} fit, but currently blocked by posting constraints."
+        return f"{fit_level.capitalize()} fit. Eligibility concern — {job['blocking_issues'][0]}"
 
     if reasons:
         return f"{fit_level.capitalize()} fit for this internship search: {reasons[0]}"
@@ -242,6 +254,7 @@ def _annotate_results_with_job_state(
         enriched_job = dict(job)
         enriched_job.pop("user_job_state", None)
         enriched_job.pop("user_job_state_source_run_id", None)
+        enriched_job.pop("user_job_state_updated_at", None)
         job_state = job_state_by_id.get(str(job.get("job_id")))
         if job_state is not None:
             enriched_job["user_job_state"] = job_state["state"]
@@ -293,6 +306,23 @@ def _build_recommend_overview(jobs: List[Dict[str, Any]]) -> RecommendOverview:
         common_blockers=_common_blockers(jobs),
         highlighted_titles=_highlighted_titles(jobs),
     )
+
+
+def _stored_overview(run: Dict[str, Any]) -> RecommendOverview:
+    if run.get("overview") is not None:
+        return RecommendOverview(**run["overview"])
+
+    # Older snapshots only stored the top-k results. Their public fields still
+    # contain the recommendation and eligibility even when debug output was off.
+    jobs = []
+    for result in run["results"]:
+        job = dict(result)
+        if not job.get("action_label"):
+            job["action_label"] = job["recommendation"].replace("_", " ").title()
+        if not job.get("blocking_issues"):
+            job["blocking_issues"] = job["watchouts"] if job["eligibility_status"] == "blocked" else []
+        jobs.append(job)
+    return _build_recommend_overview(jobs)
 
 
 def _short_description(description: str, *, max_length: int = 220) -> str:
@@ -371,19 +401,6 @@ def _build_feedback_profile_from_events(profile_id: str, events: List[Dict[str, 
     )
 
 
-def _stored_job_state_response(state_payload: Dict[str, Any]) -> StoredJobState:
-    snapshot = state_payload.get("job_snapshot")
-    return StoredJobState(
-        profile_id=state_payload["profile_id"],
-        job_id=state_payload["job_id"],
-        state=state_payload["state"],
-        source_run_id=state_payload.get("source_run_id"),
-        job_snapshot=StoredJobStateSnapshot(**snapshot) if snapshot is not None else None,
-        created_at=state_payload["created_at"],
-        updated_at=state_payload["updated_at"],
-    )
-
-
 def _apply_job_action(
     profile_id: str,
     job_id: str,
@@ -392,10 +409,6 @@ def _apply_job_action(
     *,
     user_id: str = DEFAULT_USER_ID,
 ) -> JobActionResponse:
-    stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
-    if stored_profile is None:
-        raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
-
     if action in {"save", "dismiss", "apply"}:
         state_by_action = {
             "save": "saved",
@@ -408,8 +421,6 @@ def _apply_job_action(
             "apply": "applied",
         }
         state = state_by_action[action]
-        existing_state = get_profile_job_state(_database_path(), profile_id, job_id, user_id=user_id)
-        should_sync_feedback = existing_state is None or existing_state["state"] != state
         try:
             stored_state = upsert_profile_job_state(
                 _database_path(),
@@ -418,14 +429,8 @@ def _apply_job_action(
                 job_id=job_id,
                 state=state,
                 source_run_id=run_id,
+                feedback_label=feedback_label_by_action[action],
             )
-            if should_sync_feedback:
-                add_feedback_events(
-                    _database_path(),
-                    profile_id,
-                    [{"job_id": job_id, "feedback_label": feedback_label_by_action[action]}],
-                    user_id=user_id,
-                )
         except ValueError as e:
             detail = str(e)
             if "Profile not found" in detail or "Recommendation run not found" in detail:
@@ -436,27 +441,14 @@ def _apply_job_action(
             profile_id=profile_id,
             job_id=job_id,
             action=action,
-            job_state=_stored_job_state_response(stored_state),
-            feedback_synced=should_sync_feedback,
-            feedback_label=feedback_label_by_action[action] if should_sync_feedback else None,
+            job_state=StoredJobState.model_validate(stored_state),
+            feedback_synced=stored_state["feedback_synced"],
+            feedback_label=feedback_label_by_action[action] if stored_state["feedback_synced"] else None,
         )
 
-    existing_state = get_profile_job_state(_database_path(), profile_id, job_id, user_id=user_id)
-    if existing_state is None:
-        raise HTTPException(status_code=404, detail=f"Job state not found: {job_id}")
-
-    try:
-        cleared = clear_profile_job_state(
-            _database_path(),
-            profile_id,
-            job_id,
-            existing_state["state"],
-            user_id=user_id,
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-
-    if not cleared:
+    if not clear_profile_job_state(_database_path(), profile_id, job_id, user_id=user_id):
+        if get_profile(_database_path(), profile_id, user_id=user_id) is None:
+            raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
         raise HTTPException(status_code=404, detail=f"Job state not found: {job_id}")
 
     return JobActionResponse(
@@ -465,146 +457,6 @@ def _apply_job_action(
         action=action,
         job_state=None,
     )
-
-
-def _build_profile_activity(
-    profile_id: str,
-    *,
-    recommendation_runs: List[Dict[str, Any]],
-    feedback_events: List[Dict[str, Any]],
-    saved_jobs: List[Dict[str, Any]],
-    dismissed_jobs: List[Dict[str, Any]],
-    applied_jobs: List[Dict[str, Any]],
-    limit: int,
-) -> ProfileActivityResponse:
-    activities: List[Dict[str, Any]] = []
-
-    activities.extend(
-        {
-            "activity_type": "recommendation_run",
-            "created_at": run["created_at"],
-            "run_id": run["run_id"],
-            "label": "recommendation run",
-            "summary": f"Returned {run['returned_jobs']} jobs from {run['jobs_dir']}",
-        }
-        for run in recommendation_runs
-    )
-    activities.extend(
-        {
-            "activity_type": "feedback",
-            "created_at": event["created_at"],
-            "job_id": event["job_id"],
-            "label": event["feedback_label"],
-            "summary": f"Marked {event['job_id']} as {event['feedback_label']}",
-        }
-        for event in feedback_events
-    )
-    activities.extend(
-        {
-            "activity_type": state["state"],
-            "created_at": state["updated_at"],
-            "job_id": state["job_id"],
-            "run_id": state.get("source_run_id"),
-            "label": state["state"],
-            "title": state.get("job_snapshot", {}).get("title") if state.get("job_snapshot") else None,
-            "summary": (
-                f"{state['state'].capitalize()} {state.get('job_snapshot', {}).get('title', state['job_id'])}"
-            ),
-        }
-        for state in saved_jobs + dismissed_jobs + applied_jobs
-    )
-
-    activities.sort(key=lambda item: (item["created_at"], item["activity_type"]), reverse=True)
-    return ProfileActivityResponse(
-        profile_id=profile_id,
-        activities=[ProfileActivityItem(**item) for item in activities[:limit]],
-    )
-
-
-def _build_profile_summary(
-    profile_id: str,
-    *,
-    recommendation_runs: List[Dict[str, Any]],
-    feedback_events: List[Dict[str, Any]],
-    saved_jobs: List[Dict[str, Any]],
-    dismissed_jobs: List[Dict[str, Any]],
-    applied_jobs: List[Dict[str, Any]],
-) -> ProfileSummaryResponse:
-    feedback_label_counts = dict(Counter(event["feedback_label"] for event in feedback_events))
-    return ProfileSummaryResponse(
-        profile_id=profile_id,
-        recommendation_run_count=len(recommendation_runs),
-        saved_jobs_count=len(saved_jobs),
-        dismissed_jobs_count=len(dismissed_jobs),
-        applied_jobs_count=len(applied_jobs),
-        feedback_event_count=len(feedback_events),
-        feedback_label_counts=feedback_label_counts,
-        last_recommendation_at=recommendation_runs[0]["created_at"] if recommendation_runs else None,
-        last_feedback_at=feedback_events[-1]["created_at"] if feedback_events else None,
-        last_saved_job_at=saved_jobs[0]["updated_at"] if saved_jobs else None,
-        last_dismissed_job_at=dismissed_jobs[0]["updated_at"] if dismissed_jobs else None,
-        last_applied_job_at=applied_jobs[0]["updated_at"] if applied_jobs else None,
-    )
-
-
-def _build_dashboard_next_actions(
-    *,
-    recommendation_runs: List[Dict[str, Any]],
-    saved_jobs: List[Dict[str, Any]],
-    applied_jobs: List[Dict[str, Any]],
-) -> List[DashboardNextAction]:
-    actions: List[Dict[str, Any]] = []
-
-    if not recommendation_runs:
-        actions.append(
-            {
-                "action": "run_recommendation",
-                "label": "Run your first recommendation",
-                "description": "Create a recommendation run from the stored profile and current job corpus.",
-                "priority": 1,
-            }
-        )
-    else:
-        actions.append(
-            {
-                "action": "refresh_recommendations",
-                "label": "Refresh recommendations",
-                "description": "Run recommendations again to include the latest corpus and feedback state.",
-                "priority": 3,
-                "target_run_id": recommendation_runs[0]["run_id"],
-            }
-        )
-
-    if saved_jobs:
-        top_saved_job = saved_jobs[0]
-        snapshot = top_saved_job.get("job_snapshot") or {}
-        actions.append(
-            {
-                "action": "apply_saved_job",
-                "label": "Apply to a saved job",
-                "description": f"Review and apply to {snapshot.get('title', top_saved_job['job_id'])}.",
-                "priority": 1,
-                "target_job_id": top_saved_job["job_id"],
-                "target_run_id": top_saved_job.get("source_run_id"),
-            }
-        )
-
-    if applied_jobs:
-        top_applied_job = applied_jobs[0]
-        snapshot = top_applied_job.get("job_snapshot") or {}
-        actions.append(
-            {
-                "action": "review_applied_job",
-                "label": "Review applied job",
-                "description": f"Track follow-up for {snapshot.get('title', top_applied_job['job_id'])}.",
-                "priority": 2,
-                "target_job_id": top_applied_job["job_id"],
-                "target_run_id": top_applied_job.get("source_run_id"),
-            }
-        )
-
-    actions.sort(key=lambda item: (item["priority"], item["action"]))
-    return [DashboardNextAction(**item) for item in actions[:3]]
 
 
 def _build_recommend_response(
@@ -623,7 +475,7 @@ def _build_recommend_response(
     job_state_by_id: Optional[Dict[str, Dict[str, Any]]] = None,
     run_id: Optional[str] = None,
 ) -> RecommendResponse:
-    jobs_dir_path = resolve_project_path(PROJECT_ROOT, jobs_dir)
+    jobs_dir_path = resolve_jobs_directory(PROJECT_ROOT, jobs_dir, DEFAULT_API_JOBS_DIR)
 
     try:
         jobs = load_all_job_postings(jobs_dir_path)
@@ -632,25 +484,19 @@ def _build_recommend_response(
             status_code=503,
             detail="Current job data is unavailable. Please try again after the next source refresh.",
         ) from error
-    ranked_jobs = rank_jobs(profile, jobs)
-
-    reranking_applied = False
-    final_jobs = ranked_jobs
-    if feedback_profile is not None:
-        final_jobs = apply_feedback_reranking(ranked_jobs, jobs, feedback_profile)
-        reranking_applied = True
-
-    visible_jobs = filter_results_for_output(
-        final_jobs,
+    shortlist = build_shortlist(
+        profile,
+        jobs,
+        feedback_profile=feedback_profile,
         eligible_only=eligible_only,
         applyable_only=applyable_only,
-        suppress_similar=suppress_similar_results,
+        suppress_similar_results=suppress_similar_results,
+        excluded_job_ids=excluded_job_ids,
+        top_k=top_k,
     )
-    if excluded_job_ids:
-        visible_jobs = [job for job in visible_jobs if job.get("job_id") not in excluded_job_ids]
+    top_results = shortlist.results
     if job_state_by_id:
-        visible_jobs = _annotate_results_with_job_state(visible_jobs, job_state_by_id)
-    top_results = truncate_results(visible_jobs, top_k)
+        top_results = _annotate_results_with_job_state(top_results, job_state_by_id)
     enriched_results = [
         _enrich_job_result(job, include_debug=include_debug)
         for job in top_results
@@ -662,10 +508,10 @@ def _build_recommend_response(
         profile_source=profile_source,
         jobs_dir=jobs_dir,
         feedback_source=feedback_source,
-        reranking_applied=reranking_applied,
-        total_jobs_scored=len(final_jobs),
+        reranking_applied=shortlist.reranking_applied,
+        total_jobs_scored=shortlist.total_jobs_scored,
         returned_jobs=len(job_results),
-        overview=_build_recommend_overview(visible_jobs),
+        overview=_build_recommend_overview(shortlist.visible_jobs),
         results=job_results,
     )
 
@@ -706,8 +552,6 @@ def upsert_account_profile_endpoint(
             stored_profile = update_profile(_database_path(), normalized_profile, user_id=user_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
 
     return StoredProfileResponse(**_profile_response_payload(stored_profile))
 
@@ -720,17 +564,17 @@ def get_account_profile_endpoint(
 
 
 @app.post("/me/profile/resume", response_model=ResumeParseResponse)
-async def parse_account_resume_endpoint(
+def parse_account_resume_endpoint(
     file: UploadFile = File(...),
     user_id: str = Depends(current_user_id),
 ) -> ResumeParseResponse:
     try:
-        content = await file.read()
+        content = file.file.read(MAX_RESUME_BYTES + 1)
         parsed = parse_resume_file(file.filename or "resume", content)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Could not parse resume: {e}") from e
+        raise HTTPException(status_code=400, detail="Could not parse this resume. Check the file and try again.") from e
 
     warnings = parsed.pop("warnings", [])
     suggestions = parsed.pop("suggestions", {})
@@ -824,8 +668,6 @@ def create_profile_endpoint(
         if "already exists" in detail:
             raise HTTPException(status_code=409, detail=detail) from e
         raise HTTPException(status_code=400, detail=detail) from e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
 
     return StoredProfileResponse(**_profile_response_payload(stored_profile))
 
@@ -835,10 +677,7 @@ def get_profile_endpoint(
     profile_id: str,
     user_id: str = Depends(current_user_id),
 ) -> StoredProfileResponse:
-    try:
-        stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
+    stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
 
     if stored_profile is None:
         raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
@@ -862,12 +701,8 @@ def update_profile_endpoint(
         merged_profile["profile_id"] = profile_id
         normalized_profile = normalize_candidate_profile(merged_profile)
         stored_profile = update_profile(_database_path(), normalized_profile, user_id=user_id)
-    except HTTPException:
-        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
 
     return StoredProfileResponse(**_profile_response_payload(stored_profile))
 
@@ -877,17 +712,19 @@ def get_profile_feedback_endpoint(
     profile_id: str,
     user_id: str = Depends(current_user_id),
 ) -> StoredFeedbackResponse:
-    try:
-        stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
-        if stored_profile is None:
-            raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
-        events = get_feedback_events(_database_path(), profile_id, user_id=user_id)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
+    stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
+    if stored_profile is None:
+        raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
+    events = get_feedback_events(_database_path(), profile_id, user_id=user_id)
 
     return StoredFeedbackResponse(profile_id=profile_id, events=[StoredFeedbackEvent(**event) for event in events])
+
+
+def _profile_history(profile_id: str, user_id: str, limit: int) -> ProfileHistory:
+    try:
+        return get_profile_history(_database_path(), profile_id, user_id=user_id, limit=limit)
+    except ProfileNotFound as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 @app.get("/profiles/{profile_id}/summary", response_model=ProfileSummaryResponse)
@@ -895,29 +732,7 @@ def get_profile_summary_endpoint(
     profile_id: str,
     user_id: str = Depends(current_user_id),
 ) -> ProfileSummaryResponse:
-    try:
-        stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
-        if stored_profile is None:
-            raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
-
-        feedback_events = get_feedback_events(_database_path(), profile_id, user_id=user_id)
-        recommendation_runs = list_recommendation_runs(_database_path(), profile_id, user_id=user_id)
-        saved_jobs = list_profile_job_states(_database_path(), profile_id, "saved", user_id=user_id)
-        dismissed_jobs = list_profile_job_states(_database_path(), profile_id, "dismissed", user_id=user_id)
-        applied_jobs = list_profile_job_states(_database_path(), profile_id, "applied", user_id=user_id)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
-
-    return _build_profile_summary(
-        profile_id=profile_id,
-        recommendation_runs=recommendation_runs,
-        feedback_events=feedback_events,
-        saved_jobs=saved_jobs,
-        dismissed_jobs=dismissed_jobs,
-        applied_jobs=applied_jobs,
-    )
+    return build_profile_summary(_profile_history(profile_id, user_id, 1))
 
 
 @app.get("/profiles/{profile_id}/activity", response_model=ProfileActivityResponse)
@@ -929,30 +744,7 @@ def get_profile_activity_endpoint(
     if limit < 1 or limit > 100:
         raise HTTPException(status_code=400, detail="limit must be between 1 and 100.")
 
-    try:
-        stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
-        if stored_profile is None:
-            raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
-
-        feedback_events = get_feedback_events(_database_path(), profile_id, user_id=user_id)
-        recommendation_runs = list_recommendation_runs(_database_path(), profile_id, user_id=user_id)
-        saved_jobs = list_profile_job_states(_database_path(), profile_id, "saved", user_id=user_id)
-        dismissed_jobs = list_profile_job_states(_database_path(), profile_id, "dismissed", user_id=user_id)
-        applied_jobs = list_profile_job_states(_database_path(), profile_id, "applied", user_id=user_id)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
-
-    return _build_profile_activity(
-        profile_id,
-        recommendation_runs=recommendation_runs,
-        feedback_events=feedback_events,
-        saved_jobs=saved_jobs,
-        dismissed_jobs=dismissed_jobs,
-        applied_jobs=applied_jobs,
-        limit=limit,
-    )
+    return build_profile_activity(_profile_history(profile_id, user_id, limit), limit)
 
 
 @app.get("/profiles/{profile_id}/dashboard", response_model=ProfileDashboardResponse)
@@ -976,49 +768,17 @@ def get_profile_dashboard_endpoint(
     if applied_job_limit < 1 or applied_job_limit > 50:
         raise HTTPException(status_code=400, detail="applied_job_limit must be between 1 and 50.")
 
-    try:
-        stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
-        if stored_profile is None:
-            raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
-
-        feedback_events = get_feedback_events(_database_path(), profile_id, user_id=user_id)
-        recommendation_runs = list_recommendation_runs(_database_path(), profile_id, user_id=user_id)
-        saved_jobs = list_profile_job_states(_database_path(), profile_id, "saved", user_id=user_id)
-        dismissed_jobs = list_profile_job_states(_database_path(), profile_id, "dismissed", user_id=user_id)
-        applied_jobs = list_profile_job_states(_database_path(), profile_id, "applied", user_id=user_id)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
-
+    limit = max(activity_limit, run_limit, saved_job_limit, dismissed_job_limit, applied_job_limit)
+    history = _profile_history(profile_id, user_id, limit)
     return ProfileDashboardResponse(
         profile_id=profile_id,
-        summary=_build_profile_summary(
-            profile_id=profile_id,
-            recommendation_runs=recommendation_runs,
-            feedback_events=feedback_events,
-            saved_jobs=saved_jobs,
-            dismissed_jobs=dismissed_jobs,
-            applied_jobs=applied_jobs,
-        ),
-        recommended_next_actions=_build_dashboard_next_actions(
-            recommendation_runs=recommendation_runs,
-            saved_jobs=saved_jobs,
-            applied_jobs=applied_jobs,
-        ),
-        activity=_build_profile_activity(
-            profile_id,
-            recommendation_runs=recommendation_runs,
-            feedback_events=feedback_events,
-            saved_jobs=saved_jobs,
-            dismissed_jobs=dismissed_jobs,
-            applied_jobs=applied_jobs,
-            limit=activity_limit,
-        ),
-        recent_runs=[RecommendationRunSummary(**run) for run in recommendation_runs[:run_limit]],
-        saved_jobs=[_stored_job_state_response(job_state) for job_state in saved_jobs[:saved_job_limit]],
-        dismissed_jobs=[_stored_job_state_response(job_state) for job_state in dismissed_jobs[:dismissed_job_limit]],
-        applied_jobs=[_stored_job_state_response(job_state) for job_state in applied_jobs[:applied_job_limit]],
+        summary=build_profile_summary(history),
+        recommended_next_actions=build_dashboard_next_actions(history),
+        activity=build_profile_activity(history, activity_limit),
+        recent_runs=[RecommendationRunSummary(**run) for run in history.runs[:run_limit]],
+        saved_jobs=[StoredJobState.model_validate(job) for job in history.jobs["saved"][:saved_job_limit]],
+        dismissed_jobs=[StoredJobState.model_validate(job) for job in history.jobs["dismissed"][:dismissed_job_limit]],
+        applied_jobs=[StoredJobState.model_validate(job) for job in history.jobs["applied"][:applied_job_limit]],
     )
 
 
@@ -1039,10 +799,19 @@ def add_profile_feedback_endpoint(
         if "Profile not found" in detail:
             raise HTTPException(status_code=404, detail=detail) from e
         raise HTTPException(status_code=400, detail=detail) from e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
 
     return StoredFeedbackResponse(profile_id=profile_id, events=[StoredFeedbackEvent(**event) for event in events])
+
+
+def _list_tracked_jobs(profile_id: str, state: str, user_id: str) -> StoredJobStateListResponse:
+    if get_profile(_database_path(), profile_id, user_id=user_id) is None:
+        raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
+    jobs = list_profile_job_states(_database_path(), profile_id, state, user_id=user_id)
+    return StoredJobStateListResponse(
+        profile_id=profile_id,
+        state=state,
+        jobs=[StoredJobState.model_validate(job) for job in jobs],
+    )
 
 
 @app.get("/profiles/{profile_id}/saved-jobs", response_model=StoredJobStateListResponse)
@@ -1050,21 +819,7 @@ def list_saved_jobs_endpoint(
     profile_id: str,
     user_id: str = Depends(current_user_id),
 ) -> StoredJobStateListResponse:
-    try:
-        stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
-        if stored_profile is None:
-            raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
-        job_states = list_profile_job_states(_database_path(), profile_id, "saved", user_id=user_id)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
-
-    return StoredJobStateListResponse(
-        profile_id=profile_id,
-        state="saved",
-        jobs=[_stored_job_state_response(job_state) for job_state in job_states],
-    )
+    return _list_tracked_jobs(profile_id, "saved", user_id)
 
 
 @app.get("/profiles/{profile_id}/dismissed-jobs", response_model=StoredJobStateListResponse)
@@ -1072,21 +827,7 @@ def list_dismissed_jobs_endpoint(
     profile_id: str,
     user_id: str = Depends(current_user_id),
 ) -> StoredJobStateListResponse:
-    try:
-        stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
-        if stored_profile is None:
-            raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
-        job_states = list_profile_job_states(_database_path(), profile_id, "dismissed", user_id=user_id)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
-
-    return StoredJobStateListResponse(
-        profile_id=profile_id,
-        state="dismissed",
-        jobs=[_stored_job_state_response(job_state) for job_state in job_states],
-    )
+    return _list_tracked_jobs(profile_id, "dismissed", user_id)
 
 
 @app.get("/profiles/{profile_id}/applied-jobs", response_model=StoredJobStateListResponse)
@@ -1094,21 +835,7 @@ def list_applied_jobs_endpoint(
     profile_id: str,
     user_id: str = Depends(current_user_id),
 ) -> StoredJobStateListResponse:
-    try:
-        stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
-        if stored_profile is None:
-            raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
-        job_states = list_profile_job_states(_database_path(), profile_id, "applied", user_id=user_id)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
-
-    return StoredJobStateListResponse(
-        profile_id=profile_id,
-        state="applied",
-        jobs=[_stored_job_state_response(job_state) for job_state in job_states],
-    )
+    return _list_tracked_jobs(profile_id, "applied", user_id)
 
 
 @app.post("/profiles/{profile_id}/jobs/{job_id}/action", response_model=JobActionResponse)
@@ -1118,12 +845,7 @@ def job_action_endpoint(
     job_action: JobActionRequest,
     user_id: str = Depends(current_user_id),
 ) -> JobActionResponse:
-    try:
-        return _apply_job_action(profile_id, job_id, job_action.action, job_action.run_id, user_id=user_id)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
+    return _apply_job_action(profile_id, job_id, job_action.action, job_action.run_id, user_id=user_id)
 
 
 @app.post("/profiles/{profile_id}/jobs/{job_id}/save", response_model=StoredJobState, status_code=201)
@@ -1133,14 +855,9 @@ def save_job_endpoint(
     job_state: JobStateRequest,
     user_id: str = Depends(current_user_id),
 ) -> StoredJobState:
-    try:
-        response = _apply_job_action(profile_id, job_id, "save", job_state.run_id, user_id=user_id)
-        if response.job_state is None:
-            raise HTTPException(status_code=500, detail="Saved job state was not returned.")
-    except Exception as e:
-        if isinstance(e, HTTPException):
-            raise
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
+    response = _apply_job_action(profile_id, job_id, "save", job_state.run_id, user_id=user_id)
+    if response.job_state is None:
+        raise HTTPException(status_code=500, detail="Saved job state was not returned.")
 
     return response.job_state
 
@@ -1152,14 +869,9 @@ def dismiss_job_endpoint(
     job_state: JobStateRequest,
     user_id: str = Depends(current_user_id),
 ) -> StoredJobState:
-    try:
-        response = _apply_job_action(profile_id, job_id, "dismiss", job_state.run_id, user_id=user_id)
-        if response.job_state is None:
-            raise HTTPException(status_code=500, detail="Dismissed job state was not returned.")
-    except Exception as e:
-        if isinstance(e, HTTPException):
-            raise
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
+    response = _apply_job_action(profile_id, job_id, "dismiss", job_state.run_id, user_id=user_id)
+    if response.job_state is None:
+        raise HTTPException(status_code=500, detail="Dismissed job state was not returned.")
 
     return response.job_state
 
@@ -1172,17 +884,14 @@ def unsave_job_endpoint(
 ) -> StoredJobState:
     try:
         existing_state = get_profile_job_state(_database_path(), profile_id, job_id, user_id=user_id)
-        if existing_state is None or existing_state["state"] != "saved":
+        if existing_state is None or not clear_profile_job_state(
+            _database_path(), profile_id, job_id, "saved", user_id=user_id
+        ):
             raise HTTPException(status_code=404, detail=f"Saved job not found: {job_id}")
-        _apply_job_action(profile_id, job_id, "clear", None, user_id=user_id)
-    except HTTPException:
-        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
 
-    return _stored_job_state_response(existing_state)
+    return StoredJobState.model_validate(existing_state)
 
 
 @app.delete("/profiles/{profile_id}/jobs/{job_id}/dismiss", response_model=StoredJobState)
@@ -1193,17 +902,14 @@ def undismiss_job_endpoint(
 ) -> StoredJobState:
     try:
         existing_state = get_profile_job_state(_database_path(), profile_id, job_id, user_id=user_id)
-        if existing_state is None or existing_state["state"] != "dismissed":
+        if existing_state is None or not clear_profile_job_state(
+            _database_path(), profile_id, job_id, "dismissed", user_id=user_id
+        ):
             raise HTTPException(status_code=404, detail=f"Dismissed job not found: {job_id}")
-        _apply_job_action(profile_id, job_id, "clear", None, user_id=user_id)
-    except HTTPException:
-        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
 
-    return _stored_job_state_response(existing_state)
+    return StoredJobState.model_validate(existing_state)
 
 
 @app.get("/profiles/{profile_id}/recommendations", response_model=RecommendationRunListResponse)
@@ -1211,15 +917,10 @@ def list_profile_recommendations(
     profile_id: str,
     user_id: str = Depends(current_user_id),
 ) -> RecommendationRunListResponse:
-    try:
-        stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
-        if stored_profile is None:
-            raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
-        runs = list_recommendation_runs(_database_path(), profile_id, user_id=user_id)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
+    stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
+    if stored_profile is None:
+        raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
+    runs = list_recommendation_runs(_database_path(), profile_id, user_id=user_id)
 
     return RecommendationRunListResponse(
         profile_id=profile_id,
@@ -1233,25 +934,13 @@ def get_profile_recommendation_run(
     run_id: str,
     user_id: str = Depends(current_user_id),
 ) -> RecommendResponse:
-    try:
-        stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
-        if stored_profile is None:
-            raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
-        run = get_recommendation_run(_database_path(), profile_id, run_id, user_id=user_id)
-        if run is None:
-            raise HTTPException(status_code=404, detail=f"Recommendation run not found: {run_id}")
-        saved_jobs = list_profile_job_states(_database_path(), profile_id, "saved", user_id=user_id)
-        dismissed_jobs = list_profile_job_states(_database_path(), profile_id, "dismissed", user_id=user_id)
-        applied_jobs = list_profile_job_states(_database_path(), profile_id, "applied", user_id=user_id)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
-
-    job_state_by_id = {
-        job_state["job_id"]: job_state
-        for job_state in saved_jobs + dismissed_jobs + applied_jobs
-    }
+    stored_profile = get_profile(_database_path(), profile_id, user_id=user_id)
+    if stored_profile is None:
+        raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
+    run = get_recommendation_run(_database_path(), profile_id, run_id, user_id=user_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail=f"Recommendation run not found: {run_id}")
+    job_state_by_id = get_job_annotations(_database_path(), profile_id, user_id=user_id)
 
     return RecommendResponse(
         run_id=run["run_id"],
@@ -1261,7 +950,7 @@ def get_profile_recommendation_run(
         reranking_applied=run["reranking_applied"],
         total_jobs_scored=run["total_jobs_scored"],
         returned_jobs=run["returned_jobs"],
-        overview=_build_recommend_overview(run["results"]),
+        overview=_stored_overview(run),
         results=[
             JobResult(**result)
             for result in _annotate_results_with_job_state(run["results"], job_state_by_id)
@@ -1276,7 +965,7 @@ def recommend(request: RecommendRequest) -> RecommendResponse:
             profile = _build_profile_from_payload(request.profile_data)
             profile_source = "inline_profile_payload"
         else:
-            profile_path = resolve_project_path(PROJECT_ROOT, str(request.profile_path))
+            profile_path = resolve_sample_file(PROJECT_ROOT, str(request.profile_path), SAMPLE_PROFILE)
             profile = load_candidate_profile(profile_path)
             profile_source = str(request.profile_path)
 
@@ -1286,7 +975,7 @@ def recommend(request: RecommendRequest) -> RecommendResponse:
             feedback_profile = _build_feedback_from_payload(request.feedback_data)
             feedback_source = "inline_feedback_payload"
         elif request.feedback_path is not None:
-            feedback_path = resolve_project_path(PROJECT_ROOT, request.feedback_path)
+            feedback_path = resolve_sample_file(PROJECT_ROOT, request.feedback_path, SAMPLE_FEEDBACK)
             feedback_profile = load_feedback_profile(feedback_path)
             feedback_source = str(request.feedback_path)
 
@@ -1294,8 +983,6 @@ def recommend(request: RecommendRequest) -> RecommendResponse:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
 
     try:
         return _build_recommend_response(
@@ -1310,14 +997,10 @@ def recommend(request: RecommendRequest) -> RecommendResponse:
             feedback_profile=feedback_profile,
             feedback_source=feedback_source,
         )
-    except HTTPException:
-        raise
     except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
+        raise HTTPException(status_code=404, detail="Job directory not found.") from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
 
 
 @app.post("/profiles/{profile_id}/recommend", response_model=RecommendResponse, response_model_exclude_none=True)
@@ -1332,8 +1015,6 @@ def recommend_for_profile(
             raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
 
         normalized_profile = normalize_candidate_profile(_profile_input_payload(stored_profile))
-        excluded_job_ids: set[str] = set()
-        job_state_by_id: Dict[str, Dict[str, Any]] = {}
 
         feedback_profile: Optional[Dict[str, Any]] = None
         feedback_source: Optional[str] = None
@@ -1343,18 +1024,12 @@ def recommend_for_profile(
                 feedback_profile = _build_feedback_profile_from_events(profile_id, stored_events)
                 feedback_source = "stored_feedback_events"
 
-        saved_jobs = list_profile_job_states(_database_path(), profile_id, "saved", user_id=user_id)
-        dismissed_jobs = list_profile_job_states(_database_path(), profile_id, "dismissed", user_id=user_id)
-        applied_jobs = list_profile_job_states(_database_path(), profile_id, "applied", user_id=user_id)
-        job_state_by_id = {
-            job_state["job_id"]: job_state
-            for job_state in saved_jobs + dismissed_jobs + applied_jobs
+        job_state_by_id = get_job_annotations(_database_path(), profile_id, user_id=user_id)
+        excluded_job_ids = {
+            job_id for job_id, item in job_state_by_id.items()
+            if (request.exclude_dismissed and item["state"] == "dismissed")
+            or (request.exclude_applied and item["state"] == "applied")
         }
-
-        if request.exclude_dismissed:
-            excluded_job_ids = {job_state["job_id"] for job_state in dismissed_jobs}
-        if request.exclude_applied:
-            excluded_job_ids.update(job_state["job_id"] for job_state in applied_jobs)
 
         response = _build_recommend_response(
             profile=normalized_profile,
@@ -1387,34 +1062,26 @@ def recommend_for_profile(
                 feedback_source=response.feedback_source,
                 total_jobs_scored=response.total_jobs_scored,
                 returned_jobs=response.returned_jobs,
+                overview=response.overview.model_dump(),
                 results=[result.model_dump(exclude_none=True) for result in response.results],
             )
             response.run_id = persisted_run["run_id"]
 
         return response
-    except HTTPException:
-        raise
     except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
+        raise HTTPException(status_code=404, detail="Job directory not found.") from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
 
 
 @app.get("/jobs/{job_id}", response_model=JobDetailResponse)
 def get_job(job_id: str, jobs_dir: str = DEFAULT_API_JOBS_DIR) -> JobDetailResponse:
     # Read one job from the processed jobs directory tree.
-    jobs_dir_path = resolve_project_path(PROJECT_ROOT, jobs_dir)
-
     try:
+        jobs_dir_path = resolve_jobs_directory(PROJECT_ROOT, jobs_dir, DEFAULT_API_JOBS_DIR)
         job = job_index.get(jobs_dir_path, job_id)
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Unexpected server error: {e}") from e
+    except (FileNotFoundError, ValueError) as e:
+        raise HTTPException(status_code=404, detail="Job not found in the selected corpus.") from e
 
     if job is None:
         raise HTTPException(status_code=404, detail=f"Job not found: {job_id}")

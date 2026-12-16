@@ -56,6 +56,25 @@ def test_filter_internship_jobs_ignores_international_false_positive() -> None:
     assert filtered == []
 
 
+def test_filter_and_discovery_agree_on_explicit_greenhouse_metadata() -> None:
+    from src.discovery.source_validation import validate_source_record
+
+    jobs = [
+        {"title": "Technical Placement", "metadata": [{"name": "Employment Type", "value": "Intern/Co-op"}]},
+        {"title": "Data Analyst", "metadata": [{"name": "Job Level", "value": ["Intern"]}]},
+        {"title": "Engineer", "content": "This &lt;strong&gt;internship&lt;/strong&gt; starts in May."},
+        {"title": "Internal Tools", "metadata": [{"name": "Job Level", "value": ["5"]}]},
+        {"title": "Campus Recruiter", "content": "Oversee intern cohort programming."},
+    ]
+    assert registry_script._filter_internship_jobs(jobs) == jobs[:3]
+    result = validate_source_record(
+        {"source_type": "greenhouse", "source_identifier": "example"},
+        timeout=1, limit=None, active_registry_keys=set(), greenhouse_fetch_fn=lambda *args, **kwargs: jobs,
+    )
+    assert result["internship_likelihood"] == 0.6
+    assert result["internship_signal_examples"] == ["Technical Placement", "Data Analyst", "Engineer"]
+
+
 def test_load_registry_reads_valid_entries_and_skips_invalid_rows(tmp_path: Path) -> None:
     # Load valid registry rows and skip rows without a board_token.
     registry_path = tmp_path / "greenhouse_targets.json"

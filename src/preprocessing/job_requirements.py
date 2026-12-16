@@ -7,7 +7,7 @@ from typing import Any, Dict
 
 
 PH_D_PATTERN = re.compile(r"\b(?:ph\.?\s*d\.?|doctorate|doctoral|dphil)\b", re.I)
-ALTERNATIVE_DEGREE_PATTERN = re.compile(r"\b(?:bachelor(?:'s)?|master(?:'s)?|bs|ms|msc|bsc|undergraduate)\b", re.I)
+ALTERNATIVE_DEGREE_PATTERN = re.compile(r"\b(?:(?:bachelor|master)(?:'?s)?|bs|ms|msc|bsc|undergraduate)\b", re.I)
 OPTIONAL_DEGREE_PATTERN = re.compile(r"\b(?:preferred|optional|not required|not necessary|nice to have|bonus|welcome|encouraged|desirable|do not need)\b|\ba plus\b", re.I)
 REQUIRED_DEGREE_PATTERN = re.compile(r"\b(?:must|required|requires?|requirement|minimum|qualifications|only|enrolled|pursuing|candidates|students|program)\b", re.I)
 UNAVAILABLE_SPONSORSHIP_PATTERNS = [
@@ -44,7 +44,14 @@ def requires_phd(job: Dict[str, Any]) -> bool:
         if any(_required_phd_clause(clause, structured=True) for clause in _clauses(job.get(field, ""))):
             return True
     required_description = re.split(r"\bpreferred qualifications\b", str(job.get("description", "")), flags=re.I)[0]
-    return any(_required_phd_clause(clause, structured=False) for clause in _clauses(required_description))
+    # A board can repeat structured preferences verbatim in the description
+    # under another heading. Do not reinterpret the same bullet as mandatory.
+    preferred = {clause.lstrip("-•* ") for clause in _clauses(job.get("preferred_qualifications", ""))}
+    return any(
+        _required_phd_clause(clause, structured=False)
+        for clause in _clauses(required_description)
+        if clause.lstrip("-•* ") not in preferred
+    )
 
 
 def extract_sponsorship_info(text: str) -> str:

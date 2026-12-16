@@ -1,0 +1,52 @@
+[
+  {
+    "board": "ramp",
+    "company_name": "Ramp",
+    "active": true
+  },
+  {
+    "board": "notion",
+    "company_name": "Notion",
+    "active": true
+  },
+  {
+    "board": "skydio",
+    "company_name": "Skydio",
+    "active": true
+  },
+  {
+    "board": "bedrock-robotics",
+    "company_name": "Bedrock Robotics",
+    "active": true
+  },
+  {
+    "board": "first-resonance",
+    "company_name": "First Resonance",
+    "active": true
+  },
+  {
+    "board": "ibotta",
+    "company_name": "Ibotta",
+    "active": true
+  },
+  {
+    "board": "vital-lyfe",
+    "company_name": "Vital Lyfe",
+    "active": true
+  },
+  {
+    "board": "astro-mechanica",
+    "company_name": "Astro Mechanica",
+    "active": true
+  },
+  {
+    "board": "quadrillion-labs",
+    "company_name": "Quadrillion",
+    "active": true
+  },
+  {
+    "board": "starfish-space-inc",
+    "company_name": "Starfish Space",
+    "active": true
+  }
+]

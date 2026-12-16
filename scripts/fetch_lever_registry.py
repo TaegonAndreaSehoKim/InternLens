@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
@@ -13,42 +12,15 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.ingestion.lever_client import (
     fetch_lever_postings,
+    looks_like_lever_internship,
     save_processed_lever_postings,
     save_raw_lever_snapshot,
 )
 
 
-INTERNSHIP_PATTERNS = [
-    r"\bintern\b",
-    r"\binternship\b",
-    r"\bsummer intern(ship)?\b",
-    r"\bstudent intern\b",
-    r"\bco[- ]?op\b",
-]
-
-
-def _has_internship_signal(text: str) -> bool:
-    return any(re.search(pattern, text) for pattern in INTERNSHIP_PATTERNS)
-
-
-def _looks_like_internship(job: Dict[str, Any]) -> bool:
-    # Keep postings that look like internships based on title, description, or commitment text.
-    title = str(job.get("text", "")).lower()
-    description = str(job.get("descriptionPlain", "")).lower()
-
-    categories = job.get("categories", {})
-    commitment = ""
-    if isinstance(categories, dict):
-        commitment = str(categories.get("commitment", "")).lower()
-
-    combined = f"{title} {description} {commitment}"
-
-    return _has_internship_signal(combined)
-
-
 def _filter_internship_jobs(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     # Return only jobs that appear to be internship postings.
-    return [job for job in jobs if _looks_like_internship(job)]
+    return [job for job in jobs if looks_like_lever_internship(job)]
 
 
 def _parse_args() -> argparse.Namespace:

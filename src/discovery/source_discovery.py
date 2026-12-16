@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Sequence
 from urllib.parse import unquote, urljoin, urlparse
@@ -12,6 +11,7 @@ import httpx
 
 from src.ingestion.greenhouse_client import fetch_greenhouse_jobs
 from src.ingestion.lever_client import fetch_lever_postings
+from src.timestamps import utc_now_iso
 
 
 LEVER_HOST = "jobs.lever.co"
@@ -101,10 +101,6 @@ PRESERVED_EXISTING_FIELDS = (
     "internship_signal_examples",
 )
 DiscoveryWarning = Dict[str, str]
-
-
-def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def fetch_html(url: str, timeout: float) -> str:

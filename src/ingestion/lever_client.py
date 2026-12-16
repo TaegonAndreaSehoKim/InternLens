@@ -4,7 +4,6 @@ import hashlib
 import json
 import re
 from datetime import datetime, timezone
-from html import unescape
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -16,6 +15,15 @@ from src.ingestion.http_retry import (
     get_json_with_retry,
 )
 from src.ingestion.job_freshness import DEFAULT_JOB_FRESHNESS_DAYS, build_freshness_fields
+from src.ingestion.posting_fields import (
+    clean_text,
+    has_internship_signal,
+    html_text,
+    qualification_kind,
+    qualification_sections,
+    unique_labels,
+    work_mode,
+)
 from src.ingestion.snapshot_store import save_job_snapshot
 from src.preprocessing.job_requirements import extract_sponsorship_info
 
@@ -36,34 +44,6 @@ def _utc_now_iso() -> str:
 def _utc_filename_timestamp() -> str:
     # Format a UTC datetime for stable file names.
     return _utc_now().strftime("%Y%m%dT%H%M%SZ")
-
-
-def _normalize_whitespace(text: str) -> str:
-    # Collapse repeated whitespace while preserving readable text.
-    return " ".join(text.strip().split())
-
-
-def _coerce_text(value: Any) -> str:
-    # Safely convert a value into a plain string.
-    if value is None:
-        return ""
-    return _normalize_whitespace(str(value))
-
-
-def _strip_html(value: Any) -> str:
-    # Convert basic HTML content into plain text.
-    if value is None:
-        return ""
-
-    text = str(value)
-    text = unescape(text)
-    text = re.sub(r"<br\\s*/?>", "\\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"</p\\s*>", "\\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"</li\\s*>", "\\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"<li\\s*>", "- ", text, flags=re.IGNORECASE)
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = re.sub(r"\\n{3,}", "\\n\\n", text)
-    return _normalize_whitespace(text.replace("\\r", "\\n"))
 
 
 def _slugify(value: str) -> str:
@@ -99,164 +79,41 @@ def _extract_categories(posting: Dict[str, Any]) -> Dict[str, Any]:
     return {}
 
 
-def _normalize_heading(text: str) -> str:
-    # Normalize headings so marker detection is more robust.
-    return _coerce_text(text).lower().replace("’", "'").rstrip(":")
-
-
-def _split_plain_lines(text: str) -> List[str]:
-    # Split a plain-text block into cleaned logical lines.
-    # Also normalize escaped newline sequences such as "\\n" into real newlines.
-    normalized_text = str(text).replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n")
-
-    lines: List[str] = []
-
-    for raw_line in normalized_text.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-
-        line = re.sub(r"^[\\-•*]+\\s*", "", line)
-        line = _normalize_whitespace(line)
-        if line:
-            lines.append(line)
-
-    return lines
-
-
-def _extract_section_text(list_item: Dict[str, Any]) -> str:
-    # Extract plain text from one Lever list section.
-    plain_candidates = [
-        list_item.get("contentPlain"),
-        list_item.get("plainText"),
-        list_item.get("content"),
-    ]
-
-    for candidate in plain_candidates:
-        text = _strip_html(candidate)
+def _description(posting: Dict[str, Any]) -> str:
+    for key in ("descriptionPlain", "descriptionBodyPlain"):
+        text = str(posting.get(key) or "").strip()
         if text:
-            return text
-
-    return ""
-
-
-def _extract_qualification_sections_from_lists(posting: Dict[str, Any]) -> Tuple[str, str]:
-    # Extract qualification sections from Lever structured list blocks when present.
-    required_keywords = [
-        "requirements",
-        "qualifications",
-        "minimum qualifications",
-        "basic qualifications",
-        "what we're looking for",
-        "what we are looking for",
-        "must have",
-    ]
-    preferred_keywords = [
-        "preferred qualifications",
-        "preferred",
-        "nice to have",
-        "bonus",
-        "bonus points",
-        "pluses",
-    ]
-
-    required_sections: List[str] = []
-    preferred_sections: List[str] = []
-
-    raw_lists = posting.get("lists", [])
-    if not isinstance(raw_lists, list):
-        raw_lists = []
-
-    for item in raw_lists:
-        if not isinstance(item, dict):
-            continue
-
-        heading = _normalize_heading(item.get("text", ""))
-        content = _extract_section_text(item)
-        if not content:
-            continue
-
-        if any(keyword in heading for keyword in preferred_keywords):
-            preferred_sections.append(content)
-        elif any(keyword in heading for keyword in required_keywords):
-            required_sections.append(content)
-
-    return "\\n\\n".join(required_sections), "\\n\\n".join(preferred_sections)
+            return text.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n")
+    return html_text(posting.get("description") or posting.get("descriptionBody"))
 
 
-def _extract_qualification_sections_from_description(posting: Dict[str, Any]) -> Tuple[str, str]:
-    # Fallback extraction for postings that embed qualification bullets inside description text.
-    # Important: do not collapse newlines before parsing, or section boundaries disappear.
-    raw_text = posting.get("descriptionPlain")
-    if raw_text in (None, ""):
-        raw_text = posting.get("descriptionBodyPlain", "")
-
-    plain_text = str(raw_text or "")
-    if not plain_text.strip():
-        return "", ""
-
-    lines = _split_plain_lines(plain_text)
-    if not lines:
-        return "", ""
-
-    start_markers = [
-        "what we're looking for",
-        "what we are looking for",
-        "qualifications",
-        "requirements",
-        "minimum qualifications",
-        "basic qualifications",
-    ]
-    stop_markers = [
-        "what we offer",
-        "how to apply",
-        "benefits",
-        "about us",
-    ]
-    preferred_markers = [
-        "preferred",
-        "nice to have",
-        "bonus",
-    ]
-
-    start_index: Optional[int] = None
-    for index, line in enumerate(lines):
-        heading = _normalize_heading(line)
-        if heading in start_markers:
-            start_index = index + 1
-            break
-
-    if start_index is None:
-        return "", ""
-
-    required_lines: List[str] = []
-    preferred_lines: List[str] = []
-
-    for line in lines[start_index:]:
-        heading = _normalize_heading(line)
-
-        if heading in stop_markers:
-            break
-
-        if line.startswith("#"):
-            break
-
-        if any(marker in heading for marker in preferred_markers):
-            preferred_lines.append(line)
-        else:
-            required_lines.append(line)
-
-    return "\n".join(required_lines), "\n".join(preferred_lines)
+def looks_like_lever_internship(posting: Dict[str, Any]) -> bool:
+    return has_internship_signal(
+        clean_text(posting.get("text")),
+        clean_text(_extract_categories(posting).get("commitment")),
+        _description(posting),
+    )
 
 
-def _extract_qualification_sections(posting: Dict[str, Any]) -> Tuple[str, str]:
-    # Prefer structured Lever list sections, then fall back to description parsing.
-    min_qualifications, preferred_qualifications = _extract_qualification_sections_from_lists(posting)
+def _extract_qualification_sections(posting: Dict[str, Any], description: str) -> Tuple[str, str]:
+    sections: dict[str, list[str]] = {"required": [], "preferred": []}
+    raw_lists = posting.get("lists")
+    if isinstance(raw_lists, list):
+        for item in raw_lists:
+            if not isinstance(item, dict):
+                continue
+            kind = qualification_kind(item.get("text", ""), structured=True)
+            if not kind:
+                continue
+            for key in ("contentPlain", "plainText", "content"):
+                content = html_text(item.get(key))
+                if content:
+                    sections[kind].append(content)
+                    break
 
-    if min_qualifications or preferred_qualifications:
-        return min_qualifications, preferred_qualifications
-
-    return _extract_qualification_sections_from_description(posting)
+    # A structured section can be present for just one of the two fields.
+    required, preferred = qualification_sections(description)
+    return "\n\n".join(sections["required"]) or required, "\n\n".join(sections["preferred"]) or preferred
 
 
 def fetch_lever_postings(
@@ -301,6 +158,8 @@ def fetch_lever_postings(
         raise ValueError("Lever postings API returned a non-list payload.")
 
     postings: List[Dict[str, Any]] = [item for item in payload if isinstance(item, dict)]
+    if payload and not postings:
+        raise ValueError("Board returned no readable posting objects.")
 
     if limit is not None:
         postings = postings[:limit]
@@ -342,20 +201,22 @@ def normalize_lever_posting(
     # Normalize one Lever posting into the current InternLens processed schema.
     categories = _extract_categories(posting)
 
-    source_job_id = _coerce_text(posting.get("id", ""))
-    title = _coerce_text(posting.get("text", ""))
-    company = _coerce_text(company_name) or site_name.strip()
-    department = _coerce_text(categories.get("department", ""))
-    location = _coerce_text(categories.get("location", "")) or _coerce_text(posting.get("country", ""))
-    description = _coerce_text(posting.get("descriptionPlain", "")) or _coerce_text(
-        posting.get("descriptionBodyPlain", "")
-    )
-    min_qualifications, preferred_qualifications = _extract_qualification_sections(posting)
-    employment_type = _coerce_text(categories.get("commitment", ""))
-    remote_status = _coerce_text(posting.get("workplaceType", "")).lower()
+    source_job_id = clean_text(posting.get("id", ""))
+    title = clean_text(posting.get("text", ""))
+    company = clean_text(company_name) or site_name.strip()
+    department = clean_text(categories.get("department", ""))
+    primary = categories.get("location")
+    primary = clean_text(primary) if isinstance(primary, str) else ""
+    other_locations = categories.get("allLocations")
+    locations = unique_labels([primary, *(other_locations if isinstance(other_locations, list) else [])])
+    location = " | ".join(name for name in locations if not work_mode(name)) or clean_text(posting.get("country"))
+    description = _description(posting)
+    min_qualifications, preferred_qualifications = _extract_qualification_sections(posting, description)
+    employment_type = clean_text(categories.get("commitment"))
+    remote_status = work_mode(clean_text(posting.get("workplaceType"))) or work_mode(primary)
     posting_date = _extract_posting_date(posting.get("createdAt"))
-    source_url = _coerce_text(posting.get("hostedUrl", ""))
-    application_url = _coerce_text(posting.get("applyUrl", ""))
+    source_url = clean_text(posting.get("hostedUrl", ""))
+    application_url = clean_text(posting.get("applyUrl", ""))
 
     return {
         "job_id": f"lever_{_slugify(site_name)}_{source_job_id}",
@@ -374,7 +235,7 @@ def normalize_lever_posting(
         "source_url": source_url,
         "application_url": application_url,
         "remote_status": remote_status,
-        "team": _coerce_text(categories.get("team", "")) or department,
+        "team": clean_text(categories.get("team", "")) or department,
         "department": department,
     } | build_freshness_fields(fetched_at=fetched_at, freshness_days=freshness_days)
 

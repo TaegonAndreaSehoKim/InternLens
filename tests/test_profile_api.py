@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 import src.api.app as api_app
+import src.ranking.pipeline as pipeline
 
 
 client = TestClient(api_app.app)
@@ -56,7 +58,7 @@ def _patch_ranked_jobs(monkeypatch, ranked_jobs: list[dict]) -> None:
         ],
     )
     monkeypatch.setattr(
-        api_app,
+        pipeline,
         "rank_jobs",
         lambda profile, jobs: ranked_jobs,
     )
@@ -235,6 +237,19 @@ def test_account_resume_upload_parses_profile_signals(tmp_path: Path, monkeypatc
     assert body["extracted_text_preview"]
 
 
+def test_resume_upload_limits_the_bytes_passed_to_parser(monkeypatch) -> None:
+    monkeypatch.setattr(api_app, "MAX_RESUME_BYTES", 64)
+
+    def check_size(name, content):
+        assert len(content) == 65
+        raise ValueError("Resume file is too large.")
+
+    monkeypatch.setattr(api_app, "parse_resume_file", check_size)
+    response = client.post("/me/profile/resume", files={"file": ("resume.txt", b"A" * 512, "text/plain")})
+    assert response.status_code == 400
+    assert "too large" in response.json()["detail"]
+
+
 def test_account_profile_recommendation_and_job_action_flow(tmp_path: Path, monkeypatch) -> None:
     db_path = tmp_path / "internlens.db"
     monkeypatch.setattr(api_app, "_database_path", lambda: db_path)
@@ -268,6 +283,101 @@ def test_account_profile_recommendation_and_job_action_flow(tmp_path: Path, monk
     assert dashboard_response.json()["summary"]["saved_jobs_count"] == 1
     assert saved_jobs_response.json()["jobs"][0]["job_id"] == "job_a"
     assert run_response.json()["results"][0]["user_job_state"] == "saved"
+
+
+def test_dashboard_and_activity_accept_actions_without_run(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(api_app, "_database_path", lambda: tmp_path / "internlens.db")
+    client.put("/me/profile", json=_account_profile_payload())
+    assert client.post("/me/jobs/job_a/action", json={"action": "save"}).status_code == 200
+
+    dashboard = client.get("/me/dashboard").json()
+    assert dashboard["saved_jobs"][0]["job_snapshot"] is None
+    activity = client.get("/profiles/default/activity").json()
+    assert dashboard["activity"] == activity
+    saved = next(item for item in activity["activities"] if item["activity_type"] == "saved")
+    assert saved["title"] is None
+    assert saved["summary"] == "Saved job_a"
+
+
+def test_dashboard_totals_survive_row_limits_and_same_second_runs(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(api_app, "_database_path", lambda: tmp_path / "internlens.db")
+    monkeypatch.setattr("src.storage.profile_store.utc_now_iso", lambda: "2026-04-01T15:00:00Z")
+    client.put("/me/profile", json=_account_profile_payload())
+    _patch_single_ranked_job(monkeypatch)
+    for _ in range(3):
+        run = client.post("/me/recommend", json={}).json()
+    for job_id in ("job_a", "job_b", "job_c"):
+        client.post(f"/me/jobs/{job_id}/action", json={"action": "save"})
+
+    response = client.get("/me/dashboard?activity_limit=1&run_limit=1&saved_job_limit=1&dismissed_job_limit=1&applied_job_limit=1")
+    assert response.status_code == 200
+    dashboard = response.json()
+    assert len(dashboard["saved_jobs"]) == len(dashboard["activity"]["activities"]) == 1
+    assert [item["run_id"] for item in dashboard["recent_runs"]] == [run["run_id"]]
+    summary = dashboard["summary"]
+    assert summary == client.get("/profiles/default/summary").json()
+    assert summary["recommendation_run_count"] == summary["saved_jobs_count"] == summary["feedback_event_count"] == 3
+    assert summary["feedback_label_counts"] == {"saved": 3}
+
+
+def test_dashboard_transition_keeps_original_run_and_scores(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(api_app, "_database_path", lambda: tmp_path / "internlens.db")
+    client.put("/me/profile", json=_account_profile_payload())
+    _patch_single_ranked_job(monkeypatch)
+    run = client.post("/me/recommend", json={"include_debug": True}).json()
+    action = "/me/jobs/job_a/action"
+    saved = client.post(action, json={"action": "save", "run_id": run["run_id"]}).json()["job_state"]
+    assert saved["job_snapshot"]["score"] == 88.0
+
+    updated = client.post(action, json={"action": "apply"}).json()["job_state"]
+    assert updated["source_run_id"] == run["run_id"]
+    assert updated["job_snapshot"] == saved["job_snapshot"]
+    assert client.get("/me/dashboard").json()["applied_jobs"] == [updated]
+    assert client.delete("/profiles/default/jobs/job_a/save").status_code == 404
+    assert client.get("/me/applied-jobs").json()["jobs"] == [updated]
+
+
+def test_replayed_run_preserves_untruncated_overview_and_clears_state_metadata(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(api_app, "_database_path", lambda: tmp_path / "internlens.db")
+    client.put("/me/profile", json=_account_profile_payload())
+    options = {"jobs_dir": "data/sample_jobs", "include_feedback": False, "top_k": 1}
+    first = client.post("/me/recommend", json=options).json()
+    action = f"/me/jobs/{first['results'][0]['job_id']}/action"
+    client.post(action, json={"action": "save", "run_id": first["run_id"]})
+    second = client.post("/me/recommend", json=options).json()
+    assert second["overview"]["total_blocked"] + second["overview"]["total_eligible"] > 1
+    assert second["results"][0]["user_job_state_updated_at"]
+    client.post(action, json={"action": "clear"})
+    replayed = client.get(f"/me/recommendations/{second['run_id']}").json()
+    assert replayed["overview"] == second["overview"]
+    assert replayed["results"] == first["results"]
+
+
+def test_replayed_legacy_run_recovers_overview_from_public_fields(tmp_path: Path, monkeypatch) -> None:
+    db_path = tmp_path / "internlens.db"
+    monkeypatch.setattr(api_app, "_database_path", lambda: db_path)
+    client.put("/me/profile", json=_account_profile_payload())
+    run = client.post("/me/recommend", json={"jobs_dir": "data/sample_jobs"}).json()
+    assert run["overview"]["total_blocked"] > 0
+    with sqlite3.connect(db_path) as connection:
+        connection.execute("UPDATE recommendation_runs SET overview_json = NULL")
+
+    replayed = client.get(f"/me/recommendations/{run['run_id']}").json()
+    assert replayed["overview"] == run["overview"]
+
+
+def test_job_action_rejects_another_users_run_without_creating_feedback(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(api_app, "_database_path", lambda: tmp_path / "internlens.db")
+    other = {"X-InternLens-User-Id": "another-user"}
+    client.put("/me/profile", json=_account_profile_payload())
+    client.put("/me/profile", headers=other, json=_account_profile_payload())
+    _patch_single_ranked_job(monkeypatch)
+    run_id = client.post("/me/recommend", json={}).json()["run_id"]
+
+    response = client.post("/me/jobs/job_a/action", headers=other, json={"action": "save", "run_id": run_id})
+    assert response.status_code == 404
+    summary = client.get("/me/dashboard", headers=other).json()["summary"]
+    assert summary["saved_jobs_count"] == summary["feedback_event_count"] == 0
 
 
 def test_profile_feedback_endpoints_store_and_return_events(tmp_path: Path, monkeypatch) -> None:
@@ -569,7 +679,7 @@ def test_profile_recommend_uses_stored_profile_and_feedback(tmp_path: Path, monk
     )
 
     def fake_load_all_job_postings(path: Path):
-        assert path == api_app.PROJECT_ROOT / "data" / "processed" / "jobs"
+        assert path == (api_app.PROJECT_ROOT / api_app.DEFAULT_API_JOBS_DIR).resolve()
         return [
             {
                 "job_id": "job_a",
@@ -609,7 +719,7 @@ def test_profile_recommend_uses_stored_profile_and_feedback(tmp_path: Path, monk
     }
 
     monkeypatch.setattr(api_app, "load_all_job_postings", fake_load_all_job_postings)
-    monkeypatch.setattr(api_app, "rank_jobs", lambda profile, jobs: [ranked_job])
+    monkeypatch.setattr(pipeline, "rank_jobs", lambda profile, jobs: [ranked_job])
 
     def fake_apply_feedback_reranking(ranked_jobs, jobs, feedback_profile):
         assert feedback_profile["profile_id"] == "user_001"
@@ -620,7 +730,7 @@ def test_profile_recommend_uses_stored_profile_and_feedback(tmp_path: Path, monk
         reranked["feedback_explanations"] = []
         return [reranked]
 
-    monkeypatch.setattr(api_app, "apply_feedback_reranking", fake_apply_feedback_reranking)
+    monkeypatch.setattr(pipeline, "apply_feedback_reranking", fake_apply_feedback_reranking)
 
     response = client.post(
         "/profiles/user_001/recommend",
@@ -632,7 +742,7 @@ def test_profile_recommend_uses_stored_profile_and_feedback(tmp_path: Path, monk
     assert body["profile_source"] == "stored_profile:user_001"
     assert body["feedback_source"] == "stored_feedback_events"
     assert body["reranking_applied"] is True
-    assert body["jobs_dir"] == "data/processed/jobs"
+    assert body["jobs_dir"] == api_app.DEFAULT_API_JOBS_DIR
     assert body["run_id"].startswith("run_")
     assert body["results"][0]["action_label"] == "Apply Now"
     assert body["results"][0]["feedback_adjustment"] == 5.0

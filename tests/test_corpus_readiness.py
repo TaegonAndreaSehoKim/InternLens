@@ -52,8 +52,9 @@ def test_malformed_data_cannot_pass_a_zero_threshold(tmp_path):
 
 
 @pytest.mark.parametrize("expired", [True, False])
-def test_recommend_returns_service_unavailable_for_expired_or_empty_data(tmp_path, expired):
+def test_recommend_returns_service_unavailable_for_expired_or_empty_data(tmp_path, monkeypatch, expired):
     directory = tmp_path / "jobs"
+    monkeypatch.setattr(api, "DEFAULT_API_JOBS_DIR", str(directory))
     directory.mkdir()
     if expired:
         write_job(directory, expired=True)

@@ -29,6 +29,9 @@ Thumbs.db
 !frontend/.env.example
 data/app/
 data/.job-snapshot-*/
+data/acquired/
+data/.acquisition-*/
+data/.acquisition.lock
 
 # Local agent guidance
 AGENTS.md
@@ -55,3 +58,5 @@ outputs/internlens-deployed-*.jpg
 # Frontend dependencies / build output
 frontend/node_modules/
 frontend/dist/
+frontend/test-results/
+frontend/playwright-report/

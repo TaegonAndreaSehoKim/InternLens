@@ -1,41 +1,20 @@
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Sequence
 
-from src.ingestion.greenhouse_client import fetch_greenhouse_jobs, normalize_greenhouse_job
-from src.ingestion.lever_client import fetch_lever_postings, normalize_lever_posting
+from src.ingestion.greenhouse_client import (
+    fetch_greenhouse_jobs,
+    looks_like_greenhouse_internship,
+    normalize_greenhouse_job,
+)
+from src.ingestion.lever_client import (
+    fetch_lever_postings,
+    looks_like_lever_internship,
+    normalize_lever_posting,
+)
 
 from .source_discovery import load_json_list, utc_now_iso
-
-
-GREENHOUSE_INTERNSHIP_TITLE_PATTERNS = [
-    r"\bintern\b",
-    r"\binternship\b",
-    r"\bco[- ]?op\b",
-]
-
-GREENHOUSE_INTERNSHIP_CONTENT_PATTERNS = [
-    r"\bthis internship\b",
-    r"\binternship program\b",
-    r"\bsummer internship\b",
-    r"\bco[- ]?op program\b",
-    r"\bintern class\b",
-    r"\bintern cohort\b",
-]
-
-LEVER_INTERNSHIP_PATTERNS = [
-    r"\bintern\b",
-    r"\binternship\b",
-    r"\bsummer intern(ship)?\b",
-    r"\bstudent intern\b",
-    r"\bco[- ]?op\b",
-]
-
-
-def _has_pattern_match(text: str, patterns: Sequence[str]) -> bool:
-    return any(re.search(pattern, text) for pattern in patterns)
 
 
 def _coerce_display_text(value: Any) -> str:
@@ -46,26 +25,6 @@ def _job_title(job: Dict[str, Any], source_type: str) -> str:
     if source_type == "lever":
         return _coerce_display_text(job.get("text", ""))
     return _coerce_display_text(job.get("title", ""))
-
-
-def _looks_like_greenhouse_internship(job: Dict[str, Any]) -> bool:
-    title = str(job.get("title", "")).lower()
-    content = str(job.get("content", "")).lower()
-    return _has_pattern_match(title, GREENHOUSE_INTERNSHIP_TITLE_PATTERNS) or _has_pattern_match(
-        content,
-        GREENHOUSE_INTERNSHIP_CONTENT_PATTERNS,
-    )
-
-
-def _looks_like_lever_internship(job: Dict[str, Any]) -> bool:
-    title = str(job.get("text", "")).lower()
-    description = str(job.get("descriptionPlain", "")).lower()
-    categories = job.get("categories", {})
-    commitment = ""
-    if isinstance(categories, dict):
-        commitment = str(categories.get("commitment", "")).lower()
-    combined = f"{title} {description} {commitment}"
-    return _has_pattern_match(combined, LEVER_INTERNSHIP_PATTERNS)
 
 
 def _internship_signal_examples(
@@ -79,9 +38,9 @@ def _internship_signal_examples(
 
     for job in raw_jobs:
         if source_type == "lever":
-            has_signal = _looks_like_lever_internship(job)
+            has_signal = looks_like_lever_internship(job)
         else:
-            has_signal = _looks_like_greenhouse_internship(job)
+            has_signal = looks_like_greenhouse_internship(job)
 
         if not has_signal:
             continue
@@ -202,10 +161,10 @@ def validate_source_record(
     try:
         if source_type == "lever":
             raw_jobs = lever_fetch_fn(source_identifier, timeout=timeout, limit=limit)
-            internship_count = sum(1 for job in raw_jobs if _looks_like_lever_internship(job))
+            internship_count = sum(1 for job in raw_jobs if looks_like_lever_internship(job))
         else:
             raw_jobs = greenhouse_fetch_fn(source_identifier, timeout=timeout, limit=limit, content=True)
-            internship_count = sum(1 for job in raw_jobs if _looks_like_greenhouse_internship(job))
+            internship_count = sum(1 for job in raw_jobs if looks_like_greenhouse_internship(job))
     except Exception as exc:
         updated["status"] = _status_after_validation(previous_status, success=False)
         updated["validation_notes"] = f"fetch failed: {exc}"

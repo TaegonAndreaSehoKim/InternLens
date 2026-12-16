@@ -21,11 +21,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: "pip"
+          cache-dependency-path: requirements-runtime.txt
 
       - name: install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m pip install -r requirements-runtime.txt
+          python -m pip check
 
       - name: refresh processed job corpus
         id: refresh
@@ -36,7 +38,7 @@ jobs:
           --report-file outputs/corpus_refresh_report.json
 
       - name: verify refreshed corpus health
-        run: python scripts/check_corpus_health.py --min-active-jobs 1 --output-file outputs/corpus_health.json
+        run: python scripts/check_corpus_health.py --min-active-jobs 10 --output-file outputs/corpus_health.json
 
       - name: upload refreshed corpus artifacts
         if: always()
@@ -44,8 +46,7 @@ jobs:
         with:
           name: refreshed-job-corpus
           path: |
-            data/raw
-            data/processed/jobs
+            data/acquired
             outputs/corpus_refresh_report.json
             outputs/corpus_health.json
           if-no-files-found: warn

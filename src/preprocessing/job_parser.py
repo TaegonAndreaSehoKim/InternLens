@@ -194,37 +194,44 @@ def _should_prefer_duplicate_content(
     return False
 
 
-def _suppress_duplicate_content(
+def deduplicate_postings(
     root: Path,
     jobs_with_paths: List[tuple[Path, Dict[str, Any]]],
+    *,
+    prefer_first: bool = False,
 ) -> List[tuple[Path, Dict[str, Any]]]:
-    # Remove conservative content duplicates that survive job_id-level dedup.
+    """Index the two possible match groups instead of scanning the entire corpus."""
     accepted: List[tuple[Path, Dict[str, Any]]] = []
+    groups: dict[tuple[str, ...], set[int]] = {}
+
+    def keys(job: dict):
+        url = _normalize_compare_url(job.get("source_url"))
+        if url:
+            yield (url,)
+        yield tuple(_normalize_compare_text(job.get(k)) for k in ("source", "company", "location"))
 
     for candidate_path, candidate_job in jobs_with_paths:
-        duplicate_index = next(
-            (
-                index
-                for index, (_existing_path, existing_job) in enumerate(accepted)
-                if _jobs_share_duplicate_content(existing_job, candidate_job)
-            ),
+        candidates = set()
+        for key in keys(candidate_job):
+            candidates.update(groups.get(key, ()))
+        index = next(
+            (i for i in sorted(candidates) if _jobs_share_duplicate_content(accepted[i][1], candidate_job)),
             None,
         )
-
-        if duplicate_index is None:
+        if index is None:
+            index = len(accepted)
             accepted.append((candidate_path, candidate_job))
-            continue
-
-        existing_path, existing_job = accepted[duplicate_index]
-        if _should_prefer_duplicate_content(
-            root,
-            existing_path,
-            existing_job,
-            candidate_path,
-            candidate_job,
-        ):
-            accepted[duplicate_index] = (candidate_path, candidate_job)
-
+        else:
+            existing_path, existing_job = accepted[index]
+            if prefer_first or not _should_prefer_duplicate_content(
+                root, existing_path, existing_job, candidate_path, candidate_job,
+            ):
+                continue
+            for key in keys(existing_job):
+                groups[key].discard(index)
+            accepted[index] = (candidate_path, candidate_job)
+        for key in keys(candidate_job):
+            groups.setdefault(key, set()).add(index)
     return accepted
 
 
@@ -314,7 +321,7 @@ def load_all_job_postings(
     )
 
     if suppress_duplicate_content:
-        jobs_with_paths = _suppress_duplicate_content(directory, jobs_with_paths)
+        jobs_with_paths = deduplicate_postings(directory, jobs_with_paths)
 
     jobs = [job for _path, job in jobs_with_paths]
 

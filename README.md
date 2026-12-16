@@ -2,7 +2,7 @@
 
 InternLens is a demoable internship discovery product prototype.
 
-It fetches public internship postings from Lever and Greenhouse boards, normalizes them into a shared corpus, ranks them against a structured candidate profile, and exposes the workflow through a FastAPI backend and a Vite/React frontend.
+It discovers employers and verifies internship postings on Greenhouse, Lever and Ashby boards, normalizes them into a shared corpus, ranks them against a structured candidate profile, and exposes the workflow through a FastAPI backend and a Vite/React frontend.
 
 Live staging app:
 
@@ -24,10 +24,11 @@ flowchart LR
 
     api --> store["SQLite Store<br/>Profiles, Runs, Job Actions"]
     api --> ranker["Ranking Engine<br/>Signals, Blockers, Skill Gaps"]
-    ranker --> corpus["Processed Job Corpus<br/>data/processed/jobs"]
+    ranker --> corpus["Verified Job Corpus<br/>data/acquired/jobs"]
 
-    ats["Public ATS Boards<br/>Lever + Greenhouse"] --> ingest["Ingestion Scripts<br/>Fetch + Normalize"]
-    ingest --> raw["Raw Snapshots<br/>data/raw"]
+    sources["Curated boards + public internship directory"] --> ats["Greenhouse, Lever and Ashby"]
+    ats --> ingest["Ingestion Scripts<br/>Fetch + Normalize"]
+    ingest --> raw["Board snapshots<br/>data/acquired/raw"]
     ingest --> corpus
 
     schedule["EventBridge Weekly Schedule"] --> codebuild["CodeBuild Refresh Job"]
@@ -109,7 +110,8 @@ Main runtime pieces:
 - Job loading: `src/preprocessing/job_parser.py`
 - Indexed job detail lookup: `src/storage/job_index.py`
 - Profile persistence: `src/storage/profile_store.py`
-- Frontend: `frontend/src/main.jsx`
+- Employer discovery and publication: `src/ingestion/board_plan.py`, `src/ingestion/acquisition.py`
+- Frontend: `frontend/src/main.jsx`, `frontend/src/App.jsx`
 - Account form and profile options: `frontend/src/auth/AuthDialog.jsx`, `frontend/src/profileOptions.js`
 - AWS backend packaging: `scripts/package_eb.py`
 - Weekly refresh deploy: `buildspec.weekly-refresh.yml`
@@ -140,11 +142,19 @@ npm test -- --run
 npm run build
 ```
 
-After refreshing or deploying the job corpus, verify that the processed corpus has non-expired jobs:
+### Refresh internships and open the local demo
 
 ```powershell
+.\.venv\Scripts\python.exe scripts\refresh_job_corpus.py --report-file outputs/corpus_refresh_report.json
 .\.venv\Scripts\python.exe scripts\check_corpus_health.py
+.\.venv\Scripts\python.exe scripts\run_demo.py --live
 ```
+
+The refresh combines active boards in `data/source_registry` with up to 36 boards from the [Simplify and Pitt CSC internship directory](https://github.com/SimplifyJobs/Summer2027-Internships). Only employer ATS responses supply jobs. The top 24 candidates are checked each run and 12 rotate daily. Use `--discovery-budget 0` to skip the directory or `--dry-run` to preview without publishing.
+
+Publication requires at least 10 distinct freshly verified jobs across 3 employers and at most 2 failed boards. A successful check replaces that board's listings. Failed or rotated boards keep their previous jobs until the original expiry. Local output in `data/acquired/` includes compressed responses in `raw/`, per-board JSON in `jobs/` and a `report.json` manifest. A failed check of the overall policy keeps the previous snapshot.
+
+Open [the live demo](http://127.0.0.1:5180) after installing frontend dependencies. Demo profiles are temporary. For CLI ranking use `--jobs-dir data/acquired/jobs`. The API selects the published snapshot on startup unless `INTERNLENS_JOBS_DIR` is set. The original `data/processed/jobs` is the fallback and remains the destination of the legacy `--registry-only` workflow. Deployment bundles map the selected jobs to that same runtime path.
 
 For full local commands, source refresh commands, CLI ranking examples, and API examples, see [docs/development/local_workflows.md](docs/development/local_workflows.md).
 
@@ -187,12 +197,9 @@ See [docs/deployment/aws_staging.md](docs/deployment/aws_staging.md) for setup, 
 
 Recent validation checkpoints:
 
-- Latest local backend suite: `313 passed`
-- Backend suite in push CodeBuild: `313 passed`
-- Frontend suite: `68 passed`
-- Frontend lint and production build: passing
-- GitHub Actions checks frontend lint, interaction tests, and build, plus a deterministic [ranking evaluation](docs/architecture/ranking_evaluation.md) over 60 curated judgments
-- Corpus health gate: refresh artifacts, push deploys, and weekly deploys must contain at least one non-expired processed job
+- Local validation passed 484 Python tests and 75 frontend tests, plus frontend lint and the production build.
+- GitHub Actions also runs browser tests and a deterministic [ranking evaluation](docs/architecture/ranking_evaluation.md) over 60 curated judgments.
+- The default refresh requires 10 unique, freshly verified internships at 3 or more companies. Cached jobs do not count toward those thresholds.
 - Runtime readiness: `/ready` reports unavailable job data separately from API liveness; the UI retains access to saved jobs and prior shortlists
 - Deployment smoke now checks `health`, auth protection, OpenAPI schema, and the public recommendation corpus
 

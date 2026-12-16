@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import json
+import sys
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from src.api.app import app
+from scripts import run_baseline
+from src.api.app import _build_user_summary, _stored_overview, app
+from src.api.models import DEFAULT_API_JOBS_DIR
 from src.preprocessing.job_parser import load_all_job_postings
 from src.preprocessing.profile_parser import load_candidate_profile
 from src.ranking.baseline_scorer import rank_jobs, score_job
@@ -16,6 +20,56 @@ JOBS_DIR = PROJECT_ROOT / "data" / "sample_jobs"
 
 
 client = TestClient(app)
+
+
+def test_cli_and_api_match_with_feedback_filters_and_limit(tmp_path: Path, monkeypatch) -> None:
+    feedback = {"profile_id": "demo", "events": [{"job_id": "job_001", "feedback_label": "saved"}]}
+    feedback_path = tmp_path / "feedback.json"
+    feedback_path.write_text(json.dumps(feedback), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", [
+        "run_baseline.py",
+        "--feedback-path", str(feedback_path),
+        "--output-dir", str(tmp_path),
+        "--eligible-only", "--applyable-only", "--suppress-similar-results", "--top-k", "1",
+    ])
+    run_baseline.main()
+    output = tmp_path / "reranked_results_eligible_only_applyable_only.json"
+    cli_jobs = json.loads(output.read_text(encoding="utf-8"))
+    response = client.post("/recommend", json={
+        "profile_path": "data/processed/candidate_profile_example.json",
+        "jobs_dir": "data/sample_jobs",
+        "feedback_data": feedback,
+        "eligible_only": True,
+        "applyable_only": True,
+        "suppress_similar_results": True,
+        "include_debug": True,
+        "top_k": 1,
+    })
+    assert response.status_code == 200
+    api_jobs = response.json()["results"]
+    assert len(cli_jobs) == len(api_jobs) == 1
+    for key in ("job_id", "score", "reranked_score", "action_label", "feedback_explanations", "component_scores"):
+        assert cli_jobs[0][key] == api_jobs[0][key]
+
+
+def test_blocked_summary_names_the_constraint_instead_of_a_positive_match() -> None:
+    result = _build_user_summary({
+        "score": 88,
+        "reasons": ["Matched Python"],
+        "blocking_issues": ["Requires a PhD"],
+    })
+    assert "Requires a PhD" in result
+    assert "Matched Python" not in result
+
+
+def test_legacy_overview_handles_null_debug_fields() -> None:
+    job = {
+        "action_label": None, "blocking_issues": None,
+        "recommendation": "skip", "eligibility_status": "blocked", "watchouts": ["Requires a PhD"],
+    }
+    overview = _stored_overview({"results": [job]})
+    assert overview.total_skip == overview.total_blocked == 1
+    assert overview.common_blockers == ["Requires a PhD"]
 
 
 def test_health_endpoint_returns_ok() -> None:
@@ -115,7 +169,7 @@ def test_recommend_endpoint_defaults_to_internal_corpus_when_jobs_dir_is_omitted
         return jobs
 
     monkeypatch.setattr("src.api.app.load_all_job_postings", fake_load_all_job_postings)
-    monkeypatch.setattr("src.api.app.rank_jobs", fake_rank_jobs)
+    monkeypatch.setattr("src.ranking.pipeline.rank_jobs", fake_rank_jobs)
 
     payload = {
         "profile_data": {
@@ -138,8 +192,8 @@ def test_recommend_endpoint_defaults_to_internal_corpus_when_jobs_dir_is_omitted
     body = response.json()
 
     assert response.status_code == 200
-    assert observed_jobs_dir["path"] == PROJECT_ROOT / "data" / "processed" / "jobs"
-    assert body["jobs_dir"] == "data/processed/jobs"
+    assert observed_jobs_dir["path"] == (PROJECT_ROOT / DEFAULT_API_JOBS_DIR).resolve()
+    assert body["jobs_dir"] == DEFAULT_API_JOBS_DIR
     assert body["returned_jobs"] == 1
     assert body["results"][0]["posting_date"] == "2026-04-06"
     assert "skill_gaps" not in body["results"][0]
@@ -236,7 +290,7 @@ def test_recommend_endpoint_supports_similar_result_suppression(monkeypatch) -> 
     ]
 
     monkeypatch.setattr("src.api.app.load_all_job_postings", lambda path: raw_jobs)
-    monkeypatch.setattr("src.api.app.rank_jobs", lambda profile, jobs: ranked_jobs)
+    monkeypatch.setattr("src.ranking.pipeline.rank_jobs", lambda profile, jobs: ranked_jobs)
 
     payload = {
         "profile_path": "data/processed/candidate_profile_example.json",

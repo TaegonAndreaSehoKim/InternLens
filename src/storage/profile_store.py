@@ -3,26 +3,33 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
-from src.discovery.source_discovery import utc_now_iso
+from src.timestamps import utc_now_iso
 
 
 JOB_STATES = {"saved", "dismissed", "applied"}
 DEFAULT_USER_ID = "local_user"
+SCHEMA_VERSION = 1
 
 
 def default_database_path(project_root: Path) -> Path:
     return project_root / "data" / "app" / "internlens.db"
 
 
-def _connect(db_path: Path) -> sqlite3.Connection:
+@contextmanager
+def _connect(db_path: Path) -> Iterator[sqlite3.Connection]:
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(db_path)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-    return connection
+    with closing(sqlite3.connect(db_path)) as connection:
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+            _upgrade_database(connection)
+        with connection:
+            yield connection
 
 
 def _normalize_user_id(user_id: Optional[str] = None) -> str:
@@ -50,6 +57,11 @@ def _table_columns(connection: sqlite3.Connection, table_name: str) -> set[str]:
 def _ensure_recommendation_run_schema(connection: sqlite3.Connection) -> None:
     # Add newly introduced recommendation run columns for existing databases.
     columns = _table_columns(connection, "recommendation_runs")
+    if not columns:
+        return
+
+    if "overview_json" not in columns:
+        connection.execute("ALTER TABLE recommendation_runs ADD COLUMN overview_json TEXT")
 
     if "suppress_similar_results" not in columns:
         connection.execute(
@@ -103,6 +115,7 @@ def _create_user_scoped_schema(connection: sqlite3.Connection) -> None:
             feedback_source TEXT,
             total_jobs_scored INTEGER NOT NULL,
             returned_jobs INTEGER NOT NULL,
+            overview_json TEXT,
             created_at TEXT NOT NULL,
             FOREIGN KEY(user_id, profile_id) REFERENCES profiles(user_id, profile_id) ON DELETE CASCADE
         )
@@ -272,11 +285,37 @@ def _migrate_legacy_profile_schema(connection: sqlite3.Connection) -> None:
             connection.execute(f"DROP TABLE {legacy_name}")
 
 
-def initialize_database(db_path: Path) -> None:
-    with _connect(db_path) as connection:
+def _upgrade_database(connection: sqlite3.Connection) -> None:
+    # Recheck under the write lock in case another worker just migrated this file.
+    with connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if connection.execute("PRAGMA user_version").fetchone()[0] >= SCHEMA_VERSION:
+            return
         _migrate_legacy_profile_schema(connection)
         _create_user_scoped_schema(connection)
         _ensure_recommendation_run_schema(connection)
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS run_results_by_rank "
+            "ON recommendation_run_results(run_id, rank_index)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS runs_by_profile "
+            "ON recommendation_runs(user_id, profile_id, created_at DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS feedback_by_profile ON feedback_events(user_id, profile_id, id)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS jobs_by_state "
+            "ON profile_job_states(user_id, profile_id, state, updated_at DESC, job_id)"
+        )
+        connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
+def initialize_database(db_path: Path) -> None:
+    """Create or upgrade a database explicitly, before the first application query."""
+    with _connect(db_path):
+        pass
 
 
 def _profile_payload_for_storage(profile: Dict[str, Any]) -> Dict[str, Any]:
@@ -301,8 +340,20 @@ def _profile_payload_for_storage(profile: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+class ProfileNotFound(ValueError):
+    """The current user has no profile with the requested identifier."""
+
+
+def _require_profile(connection: sqlite3.Connection, owner_id: str, profile_id: str) -> None:
+    row = connection.execute(
+        "SELECT 1 FROM profiles WHERE user_id = ? AND profile_id = ?",
+        (owner_id, profile_id),
+    ).fetchone()
+    if row is None:
+        raise ProfileNotFound(f"Profile not found: {profile_id}")
+
+
 def create_profile(db_path: Path, profile: Dict[str, Any], *, user_id: Optional[str] = None) -> Dict[str, Any]:
-    initialize_database(db_path)
     owner_id = _normalize_user_id(user_id)
     now = utc_now_iso()
     serialized = json.dumps(_profile_payload_for_storage(profile), ensure_ascii=False)
@@ -326,7 +377,6 @@ def create_profile(db_path: Path, profile: Dict[str, Any], *, user_id: Optional[
 
 
 def get_profile(db_path: Path, profile_id: str, *, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
-    initialize_database(db_path)
     owner_id = _normalize_user_id(user_id)
     with _connect(db_path) as connection:
         row = connection.execute(
@@ -349,7 +399,6 @@ def get_profile(db_path: Path, profile_id: str, *, user_id: Optional[str] = None
 
 
 def update_profile(db_path: Path, profile: Dict[str, Any], *, user_id: Optional[str] = None) -> Dict[str, Any]:
-    initialize_database(db_path)
     owner_id = _normalize_user_id(user_id)
     existing = get_profile(db_path, profile["profile_id"], user_id=owner_id)
     if existing is None:
@@ -383,13 +432,11 @@ def add_feedback_events(
     *,
     user_id: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    initialize_database(db_path)
     owner_id = _normalize_user_id(user_id)
-    if get_profile(db_path, profile_id, user_id=owner_id) is None:
-        raise ValueError(f"Profile not found: {profile_id}")
 
     now = utc_now_iso()
     with _connect(db_path) as connection:
+        _require_profile(connection, owner_id, profile_id)
         connection.executemany(
             """
             INSERT INTO feedback_events (user_id, profile_id, job_id, feedback_label, created_at)
@@ -405,7 +452,6 @@ def add_feedback_events(
 
 
 def get_feedback_events(db_path: Path, profile_id: str, *, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
-    initialize_database(db_path)
     owner_id = _normalize_user_id(user_id)
     with _connect(db_path) as connection:
         rows = connection.execute(
@@ -445,16 +491,15 @@ def create_recommendation_run(
     total_jobs_scored: int,
     returned_jobs: int,
     results: List[Dict[str, Any]],
+    overview: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    initialize_database(db_path)
     owner_id = _normalize_user_id(user_id)
-    if get_profile(db_path, profile_id, user_id=owner_id) is None:
-        raise ValueError(f"Profile not found: {profile_id}")
 
     run_id = f"run_{uuid.uuid4().hex}"
     created_at = utc_now_iso()
 
     with _connect(db_path) as connection:
+        _require_profile(connection, owner_id, profile_id)
         connection.execute(
             """
             INSERT INTO recommendation_runs (
@@ -472,9 +517,10 @@ def create_recommendation_run(
                 feedback_source,
                 total_jobs_scored,
                 returned_jobs,
+                overview_json,
                 created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 run_id,
@@ -491,6 +537,7 @@ def create_recommendation_run(
                 feedback_source,
                 total_jobs_scored,
                 returned_jobs,
+                json.dumps(overview, ensure_ascii=False) if overview is not None else None,
                 created_at,
             ),
         )
@@ -505,61 +552,39 @@ def create_recommendation_run(
             ],
         )
 
-    run = get_recommendation_run(db_path, profile_id, run_id, user_id=owner_id)
-    if run is None:
-        raise ValueError(f"Recommendation run could not be loaded after creation: {run_id}")
-    return run
+        row = connection.execute("SELECT * FROM recommendation_runs WHERE run_id = ?", (run_id,)).fetchone()
+        return _run_summary(row) | {"overview": overview, "results": results}
+
+
+def _run_summary(row: sqlite3.Row) -> Dict[str, Any]:
+    summary = dict(row)
+    summary.pop("overview_json", None)
+    for field in (
+        "eligible_only", "applyable_only", "suppress_similar_results",
+        "include_feedback", "include_debug", "reranking_applied",
+    ):
+        summary[field] = bool(summary[field])
+    return summary
+
+
+def _read_runs(
+    connection: sqlite3.Connection, owner_id: str, profile_id: str, limit: int = -1,
+) -> List[Dict[str, Any]]:
+    rows = connection.execute(
+        """
+        SELECT * FROM recommendation_runs
+        WHERE user_id = ? AND profile_id = ?
+        ORDER BY created_at DESC, rowid DESC
+        LIMIT ?
+        """,
+        (owner_id, profile_id, limit),
+    )
+    return [_run_summary(row) for row in rows]
 
 
 def list_recommendation_runs(db_path: Path, profile_id: str, *, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
-    initialize_database(db_path)
-    owner_id = _normalize_user_id(user_id)
     with _connect(db_path) as connection:
-        rows = connection.execute(
-            """
-            SELECT
-                run_id,
-                user_id,
-                profile_id,
-                jobs_dir,
-                top_k,
-                eligible_only,
-                applyable_only,
-                suppress_similar_results,
-                include_feedback,
-                include_debug,
-                reranking_applied,
-                feedback_source,
-                total_jobs_scored,
-                returned_jobs,
-                created_at
-            FROM recommendation_runs
-            WHERE user_id = ? AND profile_id = ?
-            ORDER BY created_at DESC, run_id DESC
-            """,
-            (owner_id, profile_id),
-        ).fetchall()
-
-    return [
-        {
-            "run_id": row["run_id"],
-            "user_id": row["user_id"],
-            "profile_id": row["profile_id"],
-            "jobs_dir": row["jobs_dir"],
-            "top_k": row["top_k"],
-            "eligible_only": bool(row["eligible_only"]),
-            "applyable_only": bool(row["applyable_only"]),
-            "suppress_similar_results": bool(row["suppress_similar_results"]),
-            "include_feedback": bool(row["include_feedback"]),
-            "include_debug": bool(row["include_debug"]),
-            "reranking_applied": bool(row["reranking_applied"]),
-            "feedback_source": row["feedback_source"],
-            "total_jobs_scored": row["total_jobs_scored"],
-            "returned_jobs": row["returned_jobs"],
-            "created_at": row["created_at"],
-        }
-        for row in rows
-    ]
+        return _read_runs(connection, _normalize_user_id(user_id), profile_id)
 
 
 def get_recommendation_run(
@@ -569,28 +594,11 @@ def get_recommendation_run(
     *,
     user_id: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    initialize_database(db_path)
     owner_id = _normalize_user_id(user_id)
     with _connect(db_path) as connection:
         run_row = connection.execute(
             """
-            SELECT
-                run_id,
-                user_id,
-                profile_id,
-                jobs_dir,
-                top_k,
-                eligible_only,
-                applyable_only,
-                suppress_similar_results,
-                include_feedback,
-                include_debug,
-                reranking_applied,
-                feedback_source,
-                total_jobs_scored,
-                returned_jobs,
-                created_at
-            FROM recommendation_runs
+            SELECT * FROM recommendation_runs
             WHERE user_id = ? AND profile_id = ? AND run_id = ?
             """,
             (owner_id, profile_id, run_id),
@@ -609,24 +617,40 @@ def get_recommendation_run(
             (run_id,),
         ).fetchall()
 
-    return {
-        "run_id": run_row["run_id"],
-        "user_id": run_row["user_id"],
-        "profile_id": run_row["profile_id"],
-        "jobs_dir": run_row["jobs_dir"],
-        "top_k": run_row["top_k"],
-        "eligible_only": bool(run_row["eligible_only"]),
-        "applyable_only": bool(run_row["applyable_only"]),
-        "suppress_similar_results": bool(run_row["suppress_similar_results"]),
-        "include_feedback": bool(run_row["include_feedback"]),
-        "include_debug": bool(run_row["include_debug"]),
-        "reranking_applied": bool(run_row["reranking_applied"]),
-        "feedback_source": run_row["feedback_source"],
-        "total_jobs_scored": run_row["total_jobs_scored"],
-        "returned_jobs": run_row["returned_jobs"],
-        "created_at": run_row["created_at"],
+    return _run_summary(run_row) | {
+        "overview": json.loads(run_row["overview_json"]) if run_row["overview_json"] else None,
         "results": [json.loads(row["result_json"]) for row in result_rows],
     }
+
+
+def _job_state_payload(row: sqlite3.Row) -> Dict[str, Any]:
+    payload = dict(row)
+    snapshot = payload.pop("snapshot_json")
+    payload["job_snapshot"] = json.loads(snapshot) if snapshot else None
+    return payload
+
+
+def _snapshot_for_job(
+    connection: sqlite3.Connection,
+    owner_id: str,
+    profile_id: str,
+    run_id: str,
+    job_id: str,
+) -> str:
+    run = connection.execute(
+        "SELECT 1 FROM recommendation_runs WHERE user_id = ? AND profile_id = ? AND run_id = ?",
+        (owner_id, profile_id, run_id),
+    ).fetchone()
+    if run is None:
+        raise ValueError(f"Recommendation run not found: {run_id}")
+    rows = connection.execute(
+        "SELECT result_json FROM recommendation_run_results WHERE run_id = ? ORDER BY rank_index",
+        (run_id,),
+    )
+    for row in rows:
+        if json.loads(row["result_json"]).get("job_id") == job_id:
+            return row["result_json"]
+    raise ValueError(f"Job not found in recommendation run: {job_id}")
 
 
 def upsert_profile_job_state(
@@ -637,72 +661,64 @@ def upsert_profile_job_state(
     job_id: str,
     state: str,
     source_run_id: Optional[str] = None,
+    feedback_label: Optional[str] = None,
 ) -> Dict[str, Any]:
-    initialize_database(db_path)
+    """Commit a state transition and its optional feedback as a single operation."""
     owner_id = _normalize_user_id(user_id)
-    if get_profile(db_path, profile_id, user_id=owner_id) is None:
-        raise ValueError(f"Profile not found: {profile_id}")
-
     if state not in JOB_STATES:
         raise ValueError(f"Unsupported job state: {state}")
 
-    snapshot: Optional[Dict[str, Any]] = None
-    if source_run_id is not None:
-        run = get_recommendation_run(db_path, profile_id, source_run_id, user_id=owner_id)
-        if run is None:
-            raise ValueError(f"Recommendation run not found: {source_run_id}")
-        snapshot = next((result for result in run["results"] if result.get("job_id") == job_id), None)
-        if snapshot is None:
-            raise ValueError(f"Job not found in recommendation run: {job_id}")
-
-    now = utc_now_iso()
     with _connect(db_path) as connection:
+        # Serialize retries before checking whether the state actually changed.
+        connection.execute("BEGIN IMMEDIATE")
+        _require_profile(connection, owner_id, profile_id)
+        key = (owner_id, profile_id, job_id)
         existing = connection.execute(
-            """
-            SELECT created_at
-            FROM profile_job_states
-            WHERE user_id = ? AND profile_id = ? AND job_id = ?
-            """,
-            (owner_id, profile_id, job_id),
+            "SELECT * FROM profile_job_states WHERE user_id = ? AND profile_id = ? AND job_id = ?",
+            key,
         ).fetchone()
+        state_changed = existing is None or existing["state"] != state
+        same_run = existing is not None and source_run_id in (None, existing["source_run_id"])
+        if not state_changed and same_run:
+            return _job_state_payload(existing) | {"feedback_synced": False}
 
-        created_at = existing["created_at"] if existing is not None else now
+        # An action from the dashboard can omit the run, even when the original
+        # posting has since disappeared from the live corpus.
+        snapshot_json = None
+        if same_run:
+            source_run_id = existing["source_run_id"]
+            snapshot_json = existing["snapshot_json"]
+        elif source_run_id is not None:
+            snapshot_json = _snapshot_for_job(connection, owner_id, profile_id, source_run_id, job_id)
+
+        now = utc_now_iso()
         connection.execute(
             """
             INSERT INTO profile_job_states (
-                user_id,
-                profile_id,
-                job_id,
-                state,
-                source_run_id,
-                snapshot_json,
-                created_at,
-                updated_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(user_id, profile_id, job_id)
-            DO UPDATE SET
+                user_id, profile_id, job_id, state, source_run_id, snapshot_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, profile_id, job_id) DO UPDATE SET
                 state = excluded.state,
                 source_run_id = excluded.source_run_id,
                 snapshot_json = excluded.snapshot_json,
                 updated_at = excluded.updated_at
             """,
-            (
-                owner_id,
-                profile_id,
-                job_id,
-                state,
-                source_run_id,
-                json.dumps(snapshot, ensure_ascii=False) if snapshot is not None else None,
-                created_at,
-                now,
-            ),
+            (*key, state, source_run_id, snapshot_json, now, now),
         )
-
-    stored_state = get_profile_job_state(db_path, profile_id, job_id, user_id=owner_id)
-    if stored_state is None:
-        raise ValueError(f"Profile job state could not be loaded after update: {job_id}")
-    return stored_state
+        sync_feedback = state_changed and feedback_label is not None
+        if sync_feedback:
+            connection.execute(
+                """
+                INSERT INTO feedback_events (user_id, profile_id, job_id, feedback_label, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (*key, feedback_label, now),
+            )
+        row = connection.execute(
+            "SELECT * FROM profile_job_states WHERE user_id = ? AND profile_id = ? AND job_id = ?",
+            key,
+        ).fetchone()
+        return _job_state_payload(row) | {"feedback_synced": sync_feedback}
 
 
 def get_profile_job_state(
@@ -712,39 +728,12 @@ def get_profile_job_state(
     *,
     user_id: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    initialize_database(db_path)
-    owner_id = _normalize_user_id(user_id)
     with _connect(db_path) as connection:
         row = connection.execute(
-            """
-            SELECT
-                user_id,
-                profile_id,
-                job_id,
-                state,
-                source_run_id,
-                snapshot_json,
-                created_at,
-                updated_at
-            FROM profile_job_states
-            WHERE user_id = ? AND profile_id = ? AND job_id = ?
-            """,
-            (owner_id, profile_id, job_id),
+            "SELECT * FROM profile_job_states WHERE user_id = ? AND profile_id = ? AND job_id = ?",
+            (_normalize_user_id(user_id), profile_id, job_id),
         ).fetchone()
-
-    if row is None:
-        return None
-
-    return {
-        "user_id": row["user_id"],
-        "profile_id": row["profile_id"],
-        "job_id": row["job_id"],
-        "state": row["state"],
-        "source_run_id": row["source_run_id"],
-        "job_snapshot": json.loads(row["snapshot_json"]) if row["snapshot_json"] else None,
-        "created_at": row["created_at"],
-        "updated_at": row["updated_at"],
-    }
+        return _job_state_payload(row) if row is not None else None
 
 
 def list_profile_job_states(
@@ -754,77 +743,113 @@ def list_profile_job_states(
     *,
     user_id: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    initialize_database(db_path)
-    owner_id = _normalize_user_id(user_id)
     if state not in JOB_STATES:
         raise ValueError(f"Unsupported job state: {state}")
+    with _connect(db_path) as connection:
+        return _read_job_states(connection, _normalize_user_id(user_id), profile_id, state)
 
+
+def _read_job_states(
+    connection: sqlite3.Connection, owner_id: str, profile_id: str, state: str, limit: int = -1,
+) -> List[Dict[str, Any]]:
+    rows = connection.execute(
+        """
+        SELECT * FROM profile_job_states
+        WHERE user_id = ? AND profile_id = ? AND state = ?
+        ORDER BY updated_at DESC, job_id ASC
+        LIMIT ?
+        """,
+        (owner_id, profile_id, state, limit),
+    )
+    return [_job_state_payload(row) for row in rows]
+
+
+@dataclass(frozen=True)
+class ProfileHistory:
+    profile_id: str
+    run_count: int
+    feedback_counts: Dict[str, int]
+    state_counts: Dict[str, int]
+    runs: List[Dict[str, Any]]
+    feedback: List[Dict[str, Any]]
+    jobs: Dict[str, List[Dict[str, Any]]]
+
+
+def get_profile_history(
+    db_path: Path, profile_id: str, *, user_id: Optional[str] = None, limit: int,
+) -> ProfileHistory:
+    """Read consistent totals and only the recent rows needed by the dashboard."""
+    owner_id = _normalize_user_id(user_id)
+    key = (owner_id, profile_id)
+    with _connect(db_path) as connection:
+        connection.execute("BEGIN")
+        _require_profile(connection, owner_id, profile_id)
+        run_count = connection.execute(
+            "SELECT COUNT(*) FROM recommendation_runs WHERE user_id = ? AND profile_id = ?", key,
+        ).fetchone()[0]
+        feedback_counts = dict(connection.execute(
+            """
+            SELECT feedback_label, COUNT(*) FROM feedback_events
+            WHERE user_id = ? AND profile_id = ? GROUP BY feedback_label
+            """,
+            key,
+        ))
+        state_counts = dict(connection.execute(
+            """
+            SELECT state, COUNT(*) FROM profile_job_states
+            WHERE user_id = ? AND profile_id = ? GROUP BY state
+            """,
+            key,
+        ))
+        recent_feedback = connection.execute(
+            """
+            SELECT job_id, feedback_label, created_at FROM feedback_events
+            WHERE user_id = ? AND profile_id = ? ORDER BY id DESC LIMIT ?
+            """,
+            (*key, limit),
+        )
+        return ProfileHistory(
+            profile_id=profile_id,
+            run_count=run_count,
+            feedback_counts=feedback_counts,
+            state_counts=state_counts,
+            runs=_read_runs(connection, *key, limit),
+            feedback=[dict(event) for event in recent_feedback],
+            jobs={state: _read_job_states(connection, *key, state, limit) for state in JOB_STATES},
+        )
+
+
+def get_job_annotations(
+    db_path: Path, profile_id: str, *, user_id: Optional[str] = None
+) -> Dict[str, Dict[str, Any]]:
+    """Read current state for a shortlist without decoding stored recommendation snapshots."""
     with _connect(db_path) as connection:
         rows = connection.execute(
             """
-            SELECT
-                user_id,
-                profile_id,
-                job_id,
-                state,
-                source_run_id,
-                snapshot_json,
-                created_at,
-                updated_at
-            FROM profile_job_states
-            WHERE user_id = ? AND profile_id = ? AND state = ?
-            ORDER BY updated_at DESC, job_id ASC
+            SELECT job_id, state, source_run_id, updated_at
+            FROM profile_job_states WHERE user_id = ? AND profile_id = ?
             """,
-            (owner_id, profile_id, state),
-        ).fetchall()
-
-    return [
-        {
-            "user_id": row["user_id"],
-            "profile_id": row["profile_id"],
-            "job_id": row["job_id"],
-            "state": row["state"],
-            "source_run_id": row["source_run_id"],
-            "job_snapshot": json.loads(row["snapshot_json"]) if row["snapshot_json"] else None,
-            "created_at": row["created_at"],
-            "updated_at": row["updated_at"],
-        }
-        for row in rows
-    ]
+            (_normalize_user_id(user_id), profile_id),
+        )
+        return {row["job_id"]: dict(row) for row in rows}
 
 
 def clear_profile_job_state(
     db_path: Path,
     profile_id: str,
     job_id: str,
-    state: str,
+    state: Optional[str] = None,
     *,
     user_id: Optional[str] = None,
 ) -> bool:
-    initialize_database(db_path)
-    owner_id = _normalize_user_id(user_id)
-    if state not in JOB_STATES:
+    if state is not None and state not in JOB_STATES:
         raise ValueError(f"Unsupported job state: {state}")
-
     with _connect(db_path) as connection:
-        row = connection.execute(
-            """
-            SELECT state
-            FROM profile_job_states
-            WHERE user_id = ? AND profile_id = ? AND job_id = ?
-            """,
-            (owner_id, profile_id, job_id),
-        ).fetchone()
-
-        if row is None or row["state"] != state:
-            return False
-
-        connection.execute(
+        deleted = connection.execute(
             """
             DELETE FROM profile_job_states
-            WHERE user_id = ? AND profile_id = ? AND job_id = ?
+            WHERE user_id = ? AND profile_id = ? AND job_id = ? AND (? IS NULL OR state = ?)
             """,
-            (owner_id, profile_id, job_id),
+            (_normalize_user_id(user_id), profile_id, job_id, state, state),
         )
-
-    return True
+        return deleted.rowcount == 1

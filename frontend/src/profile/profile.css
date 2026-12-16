@@ -1,0 +1,101 @@
+.profile-setup, .board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(305px, 29%);
+  gap: 24px;
+  align-items: start;
+}
+.profile-setup { margin-bottom: 44px; }
+.profile-setup h2, .history h2 { display: flex; align-items: center; gap: 9px; }
+.profile-setup h2 svg.lucide, .history h2 svg.lucide { color: var(--green); width: 22px; height: 22px; }
+.profile-setup h2 small { letter-spacing: normal; font-weight: 500; }
+.profile-setup fieldset { min-width: 0; padding: 0; border: none; }
+.profile-editor.panel { padding: clamp(18px, 2.5vw, 34px); }
+.resume-import-panel, .resume-review-heading, .resume-suggestion, .resume-review-actions, .resume-suggestion-actions {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.resume-import-panel {
+  background: #f1faf6;
+  border-radius: 14px;
+  border: 1px dashed #92c6b5;
+  padding: 20px;
+  margin-bottom: 30px;
+}
+.resume-import-panel > svg.lucide { color: var(--green); width: 30px; height: 30px; }
+.resume-import-panel div { flex: 1 1 220px; }
+.resume-import-panel span, .resume-review-heading span, .resume-suggestion small, .quality-list small {
+  display: block;
+  font-weight: 450;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.resume-import-panel .resume-upload-control { color: var(--green); border-color: #a5d6c5; }
+.resume-review-panel { margin: 0 0 26px; }
+.resume-suggestion-group h3 { margin-top: 20px; }
+.resume-suggestion { padding-block: 12px; border-bottom: 1px solid var(--line); }
+.resume-suggestion-body { flex: 1 1 230px; }
+.confidence-chip { display: block; color: var(--warm); font-size: 13px; }
+.confidence-chip.high { color: var(--green); }
+.form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; margin-top: 18px; }
+.form-grid + h2 { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--line); }
+.form-grid .wide { grid-column: 1/-1; }
+.form-grid label, .selector-field { display: grid; gap: 7px; min-width: 0; }
+.form-grid .check-row { display: flex; gap: 8px; align-items: center; }
+.check-row input { margin: 0; width: 17px; height: 17px; accent-color: var(--green); }
+.search-select { display: flex; gap: 8px; position: relative; }
+.search-select > button { flex: none; white-space: nowrap; }
+.suggestion-menu {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 5px);
+  left: 0;
+  width: 100%;
+  max-height: 216px;
+  overflow: auto;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 15px 32px #06302c1c;
+  padding: 5px;
+}
+.suggestion-menu button { display: flex; width: 100%; border-color: transparent; justify-content: space-between; text-align: left; }
+.suggestion-menu [aria-selected=true] { background: var(--mint); }
+.selected-chip-row, .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.selected-chip-row button, .tags span {
+  background: var(--mint);
+  color: #076152;
+  padding: 6px 10px;
+  min-height: 0;
+  font-size: 13px;
+  border: 0;
+  border-radius: 7px;
+}
+.selected-chip-row svg.lucide { width: 14px; height: 14px; }
+.readiness { position: sticky; top: 22px; }
+.readiness button { width: 100%; margin-top: 12px; }
+.quality-card progress { appearance: none; background: var(--line); margin: 18px 0 5px; border: 0; border-radius: 4px; overflow: hidden; width: 100%; height: 7px; accent-color: var(--green); }
+.quality-card progress::-webkit-progress-bar { background: var(--line); }
+.quality-card progress::-webkit-progress-value { background: var(--green); }
+.quality-card p, .quality-card summary { font-size: 14px; }
+.quality-list { display: grid; gap: 16px; margin-block: 20px; }
+.quality-list > div { display: flex; align-items: start; font-size: 14px; gap: 10px; }
+.quality-list svg { margin-top: 2px; color: #99aea8; }
+.quality-list .complete svg { color: var(--green); }
+.quality-card details { border-top: 1px solid var(--line); padding-block: 15px 9px; }
+.profile-summary dl, .profile-summary .tags { margin-block: 18px; }
+.profile-summary dl div { display: grid; grid-template-columns: 76px 1fr; gap: 10px; margin-block: 10px; font-size: 14px; }
+.profile-summary button, .profile-summary label { width: 100%; }
+.profile-summary button { margin-bottom: 8px; }
+@media (max-width: 920px) {
+  .profile-setup, .board { grid-template-columns: minmax(0,1fr); gap: 16px; }
+  .readiness { position: static; }
+}
+@media (max-width: 560px) {
+  .form-grid { grid-template-columns: minmax(0,1fr); gap: 15px; }
+  .resume-import-panel { padding: 15px; }
+  .resume-import-panel .resume-upload-control { width: 100%; }
+}

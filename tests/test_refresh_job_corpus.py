@@ -16,6 +16,7 @@ def test_main_refreshes_both_sources_and_prints_summary(
         refresh_script,
         "_parse_args",
         lambda: SimpleNamespace(
+            registry_only=True,
             timeout=60.0,
             limit=None,
             include_inactive=False,
@@ -65,6 +66,7 @@ def test_main_can_refresh_only_greenhouse(tmp_path: Path, monkeypatch, capsys) -
         refresh_script,
         "_parse_args",
         lambda: SimpleNamespace(
+            registry_only=True,
             timeout=60.0,
             limit=50,
             include_inactive=True,
@@ -108,6 +110,7 @@ def test_main_rejects_conflicting_source_flags(tmp_path: Path, monkeypatch) -> N
         refresh_script,
         "_parse_args",
         lambda: SimpleNamespace(
+            registry_only=True,
             timeout=60.0,
             limit=None,
             include_inactive=False,
@@ -134,6 +137,7 @@ def test_main_tolerates_limited_source_failures_and_writes_report(
         refresh_script,
         "_parse_args",
         lambda: SimpleNamespace(
+            registry_only=True,
             timeout=60.0,
             limit=None,
             include_inactive=False,
@@ -196,6 +200,7 @@ def test_main_fails_policy_after_writing_failure_report(tmp_path: Path, monkeypa
         refresh_script,
         "_parse_args",
         lambda: SimpleNamespace(
+            registry_only=True,
             timeout=60.0,
             limit=None,
             include_inactive=False,

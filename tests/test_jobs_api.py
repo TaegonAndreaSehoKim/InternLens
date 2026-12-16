@@ -4,11 +4,17 @@ import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+import pytest
 
 from src.api.app import app
 
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def configured_corpus(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("src.api.app.DEFAULT_API_JOBS_DIR", str(tmp_path))
 
 
 def _write_job(path: Path, payload: dict) -> None:

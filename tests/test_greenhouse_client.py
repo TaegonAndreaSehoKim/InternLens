@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
+
+import pytest
 
 from src.ingestion.greenhouse_client import (
     _build_jobs_url,
@@ -206,3 +209,95 @@ def test_normalize_greenhouse_job_keeps_in_office_roles_from_becoming_remote() -
 
     assert normalized["location"] == ""
     assert normalized["remote_status"] == "onsite"
+
+
+def test_greenhouse_location_combines_explicit_geographies_and_workplace_metadata() -> None:
+    job = {
+        "location": {"name": "United States"},
+        "metadata": [
+            {"name": "Workplace Type", "value": "Remote"},
+            {"name": "Additional Job Post Location", "value": [" United States ", "Canada", "canada", None, {}]},
+        ],
+    }
+    normalized = normalize_greenhouse_job(job, "example")
+    assert normalized["location"] == "United States | Canada"
+    assert normalized["remote_status"] == "remote"
+
+
+def test_greenhouse_office_fallback_preserves_all_locations_and_excludes_work_modes() -> None:
+    job = {
+        "location": {"name": "Hybrid"},
+        "offices": [
+            {"location": "Austin, TX", "name": "Texas"},
+            None,
+            {"name": "In-Office"},
+            {"name": "Boston, MA"},
+            {"location": "AUSTIN, TX"},
+        ],
+    }
+    normalized = normalize_greenhouse_job(job, "example")
+    assert normalized["location"] == "Austin, TX | Boston, MA"
+    assert normalized["remote_status"] == "hybrid"
+
+
+@pytest.mark.parametrize("location,title,expected", [
+    ("Paris, France", "Remote Sensing Engineer Intern", ""),
+    ("Paris, France", "Software Engineer Intern (Remote)", "remote"),
+    ("Israel - Hybrid (3 days/week in office required)", "Engineer Intern", "hybrid"),
+    ("In-Office", "Engineer Intern (Remote)", "onsite"),
+])
+def test_greenhouse_distinguishes_location_from_work_mode(location, title, expected) -> None:
+    job = {"location": {"name": location}, "title": title, "content": "Work with remote colleagues."}
+    assert normalize_greenhouse_job(job, "example")["remote_status"] == expected
+
+
+@pytest.mark.parametrize("encode", [False, True])
+def test_greenhouse_extracts_qualification_bullets_without_benefits(encode: bool) -> None:
+    content = (
+        "<p><strong>You have:</strong></p><ul>"
+        "<li><p>Python &amp; <strong>SQL</strong></p></li>"
+        "<li>Enrolled in a\nMaster’s program.</li></ul>"
+        "<h3>We prefer:</h3><ul><li>Go</li><li>Data analysis</li></ul>"
+        "<p>Employee perks</p><ul><li>Free lunch</li></ul>"
+    )
+    job = {"content": escape(content) if encode else content}
+    normalized = normalize_greenhouse_job(job, "example")
+    assert normalized["min_qualifications"] == "Python & SQL\nEnrolled in a Master’s program."
+    assert normalized["preferred_qualifications"] == "Go\nData analysis"
+    assert "Free lunch" in normalized["description"]
+
+
+def test_greenhouse_metadata_and_qualification_signals_reach_ranking() -> None:
+    from src.ranking.baseline_scorer import score_job
+
+    job = normalize_greenhouse_job({
+        "id": 1,
+        "title": "Software Engineer",
+        "location": {"name": "Chicago"},
+        "metadata": [
+            {"name": "Time Type", "value": "Full time"},
+            {"name": "Early Career Time Type", "value": "Internship"},
+            {"name": "Workplace Type", "value": "Remote"},
+        ],
+        "content": (
+            "<p>Our platform uses Java.</p>"
+            "<h2>Minimum requirements</h2><ul><li>Python</li></ul>"
+            "<h2>Preferred qualifications</h2><ul><li>SQL</li></ul>"
+        ),
+    }, "example")
+    assert job["employment_type"] == "Internship"
+    result = score_job({
+        "preferred_locations": ["remote"], "skill_set": {"python", "java"},
+        "preferred_roles": ["Software Engineer"], "degree_level": "Master's",
+        "grad_date": "", "sponsorship_need": False,
+    }, job)
+    assert result["blocking_issues"] == []
+    assert result["component_scores"]["internship_bonus"] == 1
+    assert result["component_scores"]["location_score"] == 1
+    assert result["matched_skills"] == ["python"]
+
+@pytest.mark.parametrize("payload", [{}, {"jobs": [None, 30]}])
+def test_greenhouse_unreadable_board_is_not_a_confirmed_closure(monkeypatch, payload):
+    monkeypatch.setattr("src.ingestion.greenhouse_client.get_json_with_retry", lambda *a, **kw: payload)
+    with pytest.raises(ValueError):
+        fetch_greenhouse_jobs("demo")

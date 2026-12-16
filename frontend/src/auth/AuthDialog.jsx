@@ -1,3 +1,4 @@
+import { Modal } from "../ui/Modal";
 import { useState } from "react";
 import {
   confirmCognitoSignIn,
@@ -116,101 +117,99 @@ function AuthDialog({ initialMode, onClose, onAuthenticated }) {
   const title = mode === "signIn" ? "Log in" : isSignUp ? "Create your account" : "Confirm your account";
 
   return (
-    <div className="auth-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-dialog-title">
-        <div className="auth-dialog-heading">
-          <div>
-            <p className="eyebrow">InternLens account</p>
-            <h2 id="auth-dialog-title">{title}</h2>
-          </div>
-          <button className="auth-close" type="button" onClick={onClose} aria-label="Close account form">
-            Close
-          </button>
+    <Modal className="auth-dialog" labelledBy="auth-dialog-title" onClose={onClose}>
+      <div className="auth-dialog-heading">
+        <div>
+          <p className="eyebrow">InternLens account</p>
+          <h2 id="auth-dialog-title">{title}</h2>
         </div>
+        <button className="auth-close" type="button" onClick={onClose} aria-label="Close account form">
+          Close
+        </button>
+      </div>
 
-        <form className="auth-form" onSubmit={submit}>
-          {mode !== "confirmSignIn" && (
-            <label>
-              Email
-              <input
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                autoComplete="email"
-                placeholder="you@example.com"
-                disabled={mode === "confirmSignUp"}
-                required
-                autoFocus
-              />
-            </label>
-          )}
+      <form className="auth-form" onSubmit={submit}>
+        {mode !== "confirmSignIn" && (
+          <label>
+            Email
+            <input
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              autoComplete="email"
+              placeholder="you@example.com"
+              disabled={mode === "confirmSignUp"}
+              required
+              autoFocus
+            />
+          </label>
+        )}
 
-          {(mode === "signIn" || isSignUp) && (
-            <label>
-              Password
-              <input
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                autoComplete={isSignUp ? "new-password" : "current-password"}
-                placeholder="Enter your password"
-                required
-              />
-            </label>
-          )}
+        {(mode === "signIn" || isSignUp) && (
+          <label>
+            Password
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete={isSignUp ? "new-password" : "current-password"}
+              placeholder="Enter your password"
+              required
+            />
+          </label>
+        )}
 
-          {isSignUp && (
-            <label>
-              Confirm password
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                autoComplete="new-password"
-                placeholder="Enter your password again"
-                required
-              />
-            </label>
-          )}
+        {isSignUp && (
+          <label>
+            Confirm password
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              autoComplete="new-password"
+              placeholder="Enter your password again"
+              required
+            />
+          </label>
+        )}
 
-          {isConfirmation && (
-            <label>
-              {challengeKind === "password" ? "New password" : "Confirmation code"}
-              <input
-                type={challengeKind === "password" ? "password" : "text"}
-                inputMode={challengeKind === "password" ? undefined : "numeric"}
-                value={challengeResponse}
-                onChange={(event) => setChallengeResponse(event.target.value)}
-                autoComplete={challengeKind === "password" ? "new-password" : "one-time-code"}
-                placeholder={challengeKind === "password" ? "Choose a new password" : "Enter code"}
-                required
-                autoFocus
-              />
-            </label>
-          )}
+        {isConfirmation && (
+          <label>
+            {challengeKind === "password" ? "New password" : "Confirmation code"}
+            <input
+              type={challengeKind === "password" ? "password" : "text"}
+              inputMode={challengeKind === "password" ? undefined : "numeric"}
+              value={challengeResponse}
+              onChange={(event) => setChallengeResponse(event.target.value)}
+              autoComplete={challengeKind === "password" ? "new-password" : "one-time-code"}
+              placeholder={challengeKind === "password" ? "Choose a new password" : "Enter code"}
+              required
+              autoFocus
+            />
+          </label>
+        )}
 
-          {message && <p className="auth-message" role="status">{message}</p>}
-          {error && <p className="auth-error" role="alert">{error}</p>}
+        {message && <p className="auth-message" role="status">{message}</p>}
+        {error && <p className="auth-error" role="alert">{error}</p>}
 
-          <button className="primary-action auth-submit" type="submit" disabled={busy}>
-            {busy ? "Please wait..." : mode === "signIn" ? "Log in" : isSignUp ? "Create account" : "Continue"}
+        <button className="primary-action auth-submit" type="submit" disabled={busy}>
+          {busy ? "Please wait..." : mode === "signIn" ? "Log in" : isSignUp ? "Create account" : "Continue"}
+        </button>
+      </form>
+
+      {mode === "confirmSignUp" ? (
+        <button className="auth-switch" type="button" onClick={resendCode} disabled={busy}>
+          Send a new code
+        </button>
+      ) : !isConfirmation ? (
+        <p className="auth-alternate">
+          {isSignUp ? "Already have an account?" : "New to InternLens?"}
+          <button type="button" onClick={() => switchMode(isSignUp ? "signIn" : "signUp")}>
+            {isSignUp ? "Log in" : "Create an account"}
           </button>
-        </form>
-
-        {mode === "confirmSignUp" ? (
-          <button className="auth-switch" type="button" onClick={resendCode} disabled={busy}>
-            Send a new code
-          </button>
-        ) : !isConfirmation ? (
-          <p className="auth-alternate">
-            {isSignUp ? "Already have an account?" : "New to InternLens?"}
-            <button type="button" onClick={() => switchMode(isSignUp ? "signIn" : "signUp")}>
-              {isSignUp ? "Log in" : "Create an account"}
-            </button>
-          </p>
-        ) : null}
-      </section>
-    </div>
+        </p>
+      ) : null}
+    </Modal>
   );
 }
 

@@ -61,7 +61,7 @@ class FeedbackProfilePayload(BaseModel):
 class RecommendRequest(BaseModel):
     profile_path: Optional[str] = Field(
         default=None,
-        description="Path to the candidate profile JSON file, relative to the project root.",
+        description="Bundled example path data/processed/candidate_profile_example.json. Use profile_data for custom input.",
     )
     profile_data: Optional[CandidateProfilePayload] = Field(
         default=None,
@@ -69,11 +69,11 @@ class RecommendRequest(BaseModel):
     )
     jobs_dir: str = Field(
         default=DEFAULT_API_JOBS_DIR,
-        description="Path to the directory containing job posting JSON files, relative to the project root.",
+        description="Configured job corpus, data/sample_jobs, or a subdirectory of either corpus.",
     )
     feedback_path: Optional[str] = Field(
         default=None,
-        description="Optional path to a feedback JSON file, relative to the project root.",
+        description="Bundled example path data/feedback/sample_feedback.json. Use feedback_data for custom input.",
     )
     feedback_data: Optional[FeedbackProfilePayload] = Field(
         default=None,
@@ -154,7 +154,7 @@ class JobActionRequest(BaseModel):
 class ProfileRecommendRequest(BaseModel):
     jobs_dir: str = Field(
         default=DEFAULT_API_JOBS_DIR,
-        description="Path to the directory containing job posting JSON files, relative to the project root.",
+        description="Configured job corpus, data/sample_jobs, or a subdirectory of either corpus.",
     )
     eligible_only: bool = Field(default=False)
     applyable_only: bool = Field(default=False)
@@ -284,6 +284,8 @@ class StoredJobStateSnapshot(BaseModel):
     title: str
     location: str
     posting_date: Optional[str] = None
+    score: Optional[float] = None
+    reranked_score: Optional[float] = None
     recommendation: str
     fit_level: str
     eligibility_status: str

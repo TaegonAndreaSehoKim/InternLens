@@ -13,9 +13,8 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.preprocessing.job_parser import load_all_job_postings
 from src.preprocessing.profile_parser import load_candidate_profile
-from src.ranking.baseline_scorer import rank_jobs
-from src.ranking.feedback_reranker import apply_feedback_reranking, load_feedback_profile
-from src.ranking.output_filters import filter_results_for_output, truncate_results
+from src.ranking.feedback_reranker import load_feedback_profile
+from src.ranking.pipeline import build_shortlist
 
 
 def parse_args() -> argparse.Namespace:
@@ -209,23 +208,18 @@ def main() -> None:
 
     profile = load_candidate_profile(profile_path)
     jobs = load_all_job_postings(jobs_dir)
-    ranked_jobs = rank_jobs(profile, jobs)
-
-    output_prefix = "ranked_results"
-
-    if args.feedback_path:
-        feedback_path = PROJECT_ROOT / args.feedback_path
-        feedback_profile = load_feedback_profile(feedback_path)
-        ranked_jobs = apply_feedback_reranking(ranked_jobs, jobs, feedback_profile)
-        output_prefix = "reranked_results"
-
-    visible_jobs = filter_results_for_output(
-        ranked_jobs,
+    feedback = load_feedback_profile(PROJECT_ROOT / args.feedback_path) if args.feedback_path else None
+    shortlist = build_shortlist(
+        profile,
+        jobs,
+        feedback_profile=feedback,
         eligible_only=args.eligible_only,
         applyable_only=args.applyable_only,
-        suppress_similar=args.suppress_similar_results,
+        suppress_similar_results=args.suppress_similar_results,
+        top_k=args.top_k,
     )
-    visible_jobs = truncate_results(visible_jobs, args.top_k)
+    output_prefix = "reranked_results" if shortlist.reranking_applied else "ranked_results"
+    visible_jobs = shortlist.results
 
     print("\n=== InternLens Baseline Ranking Results ===\n")
 
@@ -253,7 +247,7 @@ def main() -> None:
     _export_results_json(visible_jobs, json_output_path)
     _export_results_csv(visible_jobs, csv_output_path)
 
-    if "reranked" in output_prefix:
+    if shortlist.reranking_applied:
         print(f"Saved reranked JSON results to: {json_output_path}")
         print(f"Saved reranked CSV results to: {csv_output_path}")
     else:

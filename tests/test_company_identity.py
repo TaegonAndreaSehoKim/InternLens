@@ -56,6 +56,7 @@ def test_registry_company_identity_survives_storage_ranking_and_detail_api(tmp_p
     summary = module.run_registry_fetch(registry_path=registry, timeout=1, limit=None, only_active=True, project_root=tmp_path, **kwargs)
     assert summary["total_processed_jobs"] == 1
     jobs_dir = tmp_path / "data/processed/jobs"
+    monkeypatch.setattr("src.api.app.DEFAULT_API_JOBS_DIR", str(jobs_dir))
     posting = load_all_job_postings(jobs_dir)[0]
     assert posting["company"] == "Acme Holdings"
     profile = load_candidate_profile("data/processed/candidate_profile_example.json")
