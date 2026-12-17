@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
 
 from src.ranking.baseline_scorer import ranking_sort_key
-from src.ranking.signals import extract_skills, role_tokens
+from src.ranking.priority import priority_label
+from src.ranking.signals import extract_skills, extract_skills_v4, role_tokens
 
 
 VALID_FEEDBACK_LABELS = {"applied", "saved", "skipped"}
@@ -29,13 +30,13 @@ def _normalize_text(text: str) -> str:
     return " ".join(text.lower().strip().split())
 
 
-def _job_features(job: Dict[str, Any]) -> Dict[str, Set[str]]:
+def _job_features(job: Dict[str, Any], *, v4: bool = False) -> Dict[str, Set[str]]:
     text = " | ".join(str(job.get(field, "")) for field in (
         "title", "min_qualifications", "preferred_qualifications", "description",
     ))
     return {
         "title_tokens": role_tokens(job["title"]) - GENERIC_ROLE_TOKENS,
-        "skill_tokens": extract_skills(text),
+        "skill_tokens": extract_skills_v4(text) if v4 else extract_skills(text),
     }
 
 
@@ -86,6 +87,7 @@ def load_feedback_profile(file_path: str | Path) -> Dict[str, Any]:
 def build_feedback_lookup(
     jobs: List[Dict[str, Any]],
     feedback_profile: Dict[str, Any],
+    *, v4: bool = False,
 ) -> Dict[str, Dict[str, Any]]:
     """Join feedback events with known jobs and cache comparison features."""
     job_lookup = {job["job_id"]: job for job in jobs}
@@ -101,7 +103,7 @@ def build_feedback_lookup(
         feedback_lookup[job_id] = {
             "feedback_label": event["feedback_label"],
             "job_title": job["title"],
-            **_job_features(job),
+            **_job_features(job, v4=v4),
         }
 
     return feedback_lookup
@@ -132,6 +134,8 @@ def compute_feedback_adjustment(
     feedback_lookup: Dict[str, Dict[str, Any]],
     *,
     base_score: float | None = None,
+    ceiling: float = 100.0,
+    v4: bool = False,
 ) -> Tuple[float, List[Dict[str, Any]]]:
     """Aggregate reranking adjustments and collect explanation snippets."""
     total_similarity = 0.0
@@ -139,7 +143,7 @@ def compute_feedback_adjustment(
     explanations: List[Dict[str, Any]] = []
     if not feedback_lookup:
         return 0.0, explanations
-    current_features = _job_features(current_job)
+    current_features = _job_features(current_job, v4=v4)
 
     for feedback_job_id, feedback_job in feedback_lookup.items():
         # Do not use a job's own feedback event to rerank itself.
@@ -173,7 +177,7 @@ def compute_feedback_adjustment(
     scale = MAX_FEEDBACK_POINTS / max(1.0, total_similarity)
     if base_score is not None:
         if weighted_sum > 0:
-            scale = min(scale, (100.0 - base_score) / weighted_sum)
+            scale = min(scale, max(0, ceiling - base_score) / weighted_sum)
         elif weighted_sum < 0:
             scale = min(scale, -base_score / weighted_sum)
 
@@ -190,19 +194,25 @@ def apply_feedback_reranking(
     feedback_profile: Dict[str, Any],
 ) -> List[Dict[str, Any]]:
     """Attach feedback-based score adjustments and return a reranked list."""
-    feedback_lookup = build_feedback_lookup(jobs, feedback_profile)
+    v4 = bool(ranked_jobs and ranked_jobs[0].get("scoring_version") == "v4")
+    feedback_lookup = build_feedback_lookup(jobs, feedback_profile, v4=v4)
     postings = {job["job_id"]: job for job in jobs}
 
     reranked_results = []
     for ranked_job in ranked_jobs:
         # Ranked results omit the description and qualification fields.
         posting = postings.get(ranked_job["job_id"], ranked_job)
+        base = ranked_job.get("priority_score", ranked_job["score"])
         adjustment, explanations = compute_feedback_adjustment(
-            posting, feedback_lookup, base_score=ranked_job["score"],
+            posting, feedback_lookup, base_score=base,
+            ceiling=ranked_job.get("priority_ceiling", 100), v4=v4,
         )
         updated_job = dict(ranked_job)
         updated_job["feedback_adjustment"] = adjustment
-        updated_job["reranked_score"] = round(ranked_job["score"] + adjustment, 2)
+        updated_job["reranked_score"] = round(base + adjustment, 2)
+        if "priority_score" in ranked_job:
+            updated_job.update(priority_label(updated_job["reranked_score"]))
+            updated_job["priority_factors"] = {**ranked_job["priority_factors"], "feedback": adjustment}
         updated_job["feedback_explanations"] = explanations
         reranked_results.append(updated_job)
 

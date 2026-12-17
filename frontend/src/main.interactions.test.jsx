@@ -20,7 +20,7 @@ const job = {
 };
 const run = { run_id: "run-1", results: [job] };
 
-function workspaceApi({ readiness = "ready", failedAction = false, missingProfile = false, healthOffline = false } = {}) {
+function workspaceApi({ readiness = "ready", failedAction = false, missingProfile = false, healthOffline = false, resume, profile = candidate } = {}) {
   let state = null;
   const dashboard = () => ({
     summary: { recommendation_run_count: 1, saved_jobs_count: Number(state === "saved"), applied_jobs_count: Number(state === "applied"), dismissed_jobs_count: Number(state === "dismissed") },
@@ -38,9 +38,11 @@ function workspaceApi({ readiness = "ready", failedAction = false, missingProfil
     else if (path === "/ready") {
       status = readiness === "ready" ? 200 : 503;
       body = { status: readiness, active_job_count: readiness === "ready" ? 1 : 0, message: "Job sources need a refresh." };
-    } else if (path === "/me/profile") {
+    } else if (path === "/me/profile/resume") body = resume;
+    else if (path === "/catalog") body = { version: "v4", roles: [{ id: "qa", label: "Software QA Intern" }], skills: ["Selenium"] };
+    else if (path === "/me/profile") {
       status = missingProfile && options.method !== "PUT" ? 404 : 200;
-      body = status === 404 ? { detail: "Profile not found" } : options.body ? { ...candidate, ...JSON.parse(options.body) } : candidate;
+      body = status === 404 ? { detail: "Profile not found" } : options.body ? { ...profile, ...JSON.parse(options.body) } : profile;
     } else if (path === "/me/dashboard") body = dashboard();
     else if (path === "/me/recommend" || path === "/me/recommendations/run-1") body = { ...run, results: [{ ...job, user_job_state: state }] };
     else if (path === "/me/saved-jobs") {
@@ -73,6 +75,113 @@ beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("workspace interactions", () => {
+  it("keeps a new role selection additive when the profile started without roles", async () => {
+    const profile = { ...candidate, preferred_roles: [] };
+    const resume = { suggestions: { preferred_roles: [
+      { field: "preferred_roles", value: "Data Analyst Intern" },
+      { field: "preferred_roles", value: "Data Engineering Intern" }
+    ] } };
+    const { user } = await openWorkspace({ profile, resume });
+    await user.upload(document.querySelector("input[type=file]"), new File(["Sample"], "data.txt"));
+    const row = (await screen.findByText("Data Analyst Intern")).closest(".resume-suggestion");
+    await user.click(within(row).getByRole("button", { name: "Add" }));
+    expect(screen.queryByRole("button", { name: "Replace existing roles" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Accept all" }));
+    expect(screen.getByRole("button", { name: "Remove Data Analyst Intern" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove Data Engineering Intern" })).toBeTruthy();
+  });
+
+  it.each([true, false])("only replaces existing roles on explicit request (replace=%s)", async (replace) => {
+    const roles = ["Data Engineering Intern", "Analytics Engineering Intern"];
+    const profile = { ...candidate, projects: [{ title: "Saved app", text: "Built a Python tool.", skills: ["Python"] }] };
+    const resume = { suggestions: {
+      preferred_roles: roles.map((value) => ({ field: "preferred_roles", value })),
+      extracted_skills: [{ field: "extracted_skills", value: "dbt" }]
+    } };
+    const { user, fetchMock } = await openWorkspace({ profile, resume });
+    await user.upload(document.querySelector("input[type=file]"), new File(["Sample"], "data.txt"));
+    const button = await screen.findByRole("button", { name: "Replace existing roles" });
+    if (replace) {
+      const skipped = screen.getByText(roles[1]).closest(".resume-suggestion");
+      await user.click(within(skipped).getByRole("button", { name: "Skip" }));
+      await user.click(button);
+      expect(screen.queryByRole("button", { name: "Replace existing roles" })).toBeNull();
+    }
+    await user.click(screen.getByRole("button", { name: "Accept all" }));
+    expect(screen.getByRole("button", { name: "Remove project Saved app" })).toBeTruthy();
+    await user.click(screen.getAllByRole("button", { name: "Save profile" })[0]);
+    await screen.findByText("Profile saved. Dashboard is ready.");
+    const [, request] = fetchMock.mock.calls.find(([url, options]) => url.endsWith("/me/profile") && options.method === "PUT");
+    expect(JSON.parse(request.body)).toMatchObject({
+      preferred_roles: replace ? [roles[0]] : [...candidate.preferred_roles, ...roles],
+      extracted_skills: [...candidate.extracted_skills, "dbt"], projects: profile.projects
+    });
+  });
+
+  it("keeps only selected projects, respects skipped projects and never copies a resume upload", async () => {
+    const selected = { title: "Platform", text: "Built a Python service.", skills: ["python"] };
+    const batch = { title: "Storage", text: "Developed a SQL view.", skills: ["sql"] };
+    const skipped = { title: "Lab", text: "Private lab notes.", skills: [] };
+    const resume = {
+      parsed_profile: { resume_text: "Raw upload", projects: [skipped] },
+      extracted_text_preview: "Raw preview",
+      projects: [selected, { ...selected, text: " BUILT  a PYTHON service. " }, skipped, batch],
+      suggestions: { profile_flags: [{ field: "target_term", value: "Summer 2027", confidence: "high" }] }
+    };
+    const { user, fetchMock } = await openWorkspace({ resume });
+    const upload = () => user.upload(document.querySelector("input[type=file]"), new File(["Sample"], "resume.txt"));
+    await upload();
+    await user.click(await screen.findByRole("button", { name: "Skip project Lab" }));
+    await user.click(screen.getByRole("button", { name: "Add project Platform" }));
+    await user.click(screen.getByRole("button", { name: "Accept all" }));
+    expect(screen.getByLabelText("Target term").value).toBe("Summer 2027");
+    expect(screen.getByLabelText("Additional background").value).toBe(candidate.resume_text);
+    expect(screen.queryByText("Private lab notes.")).toBeNull();
+    await upload();
+    await screen.findByRole("button", { name: "Add project Lab" });
+    expect(screen.queryByRole("button", { name: "Add project Platform" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    await user.click(screen.getByRole("button", { name: "Remove project Storage" }));
+    await user.selectOptions(screen.getByLabelText("Prior internship"), "false");
+    const weeks = screen.getByLabelText("Available weeks");
+    await user.type(weeks, "53");
+    expect(screen.getAllByRole("button", { name: "Save profile" }).every((b) => b.disabled)).toBe(true);
+    await user.clear(weeks);
+    await user.type(weeks, "12");
+    await user.type(screen.getByRole("combobox", { name: "Work authorization" }), "Canada{enter}");
+    const draft = readStoredState("account-a").form;
+    expect(draft.projects).toBeUndefined();
+    expect(draft.authorized_countries).toBeUndefined();
+    expect(draft.resume_text).toBeUndefined();
+    await user.click(screen.getAllByRole("button", { name: "Save profile" })[0]);
+    await screen.findByText("Profile saved. Dashboard is ready.");
+    const [, request] = fetchMock.mock.calls.find(([url, options]) => url.endsWith("/me/profile") && options.method === "PUT");
+    expect(JSON.parse(request.body)).toMatchObject({
+      projects: [selected], resume_text: candidate.resume_text, target_term: "Summer 2027", available_weeks: 12,
+      authorized_countries: ["Canada"], prior_internship: false
+    });
+    expect(request.body).not.toMatch(/Raw upload|Private lab notes|Raw preview/);
+    expect(within(screen.getByLabelText("Selected projects")).getByText("Platform")).toBeTruthy();
+  });
+
+  it("merges a local edit with saved projects and work rights when restoring an account", async () => {
+    const profile = {
+      ...candidate, projects: [{ title: "Saved tool", text: "Built internal tools.", skills: [] }],
+      authorized_countries: ["Canada"], prior_internship: true, available_weeks: 12
+    };
+    const { user, unmount } = await openWorkspace({ profile });
+    await user.click(screen.getByRole("button", { name: "Edit profile" }));
+    await user.type(screen.getByLabelText("Target term"), "Fall 2027");
+    unmount();
+    render(<App accountUserId="account-a" />);
+    await screen.findByRole("heading", { name: "Edit your profile" });
+    expect(screen.getByLabelText("Target term").value).toBe("Fall 2027");
+    expect(screen.getByRole("button", { name: "Remove project Saved tool" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove Canada" })).toBeTruthy();
+    expect(screen.getByLabelText("Prior internship").value).toBe("true");
+    expect(screen.getByLabelText("Available weeks").value).toBe("12");
+  });
+
   it.each(["true", "false"])("identifies demo jobs and keeps example profiles temporary (live=%s)", async (live) => {
     vi.stubEnv("VITE_SAMPLE_MODE", "true");
     vi.stubEnv("VITE_LIVE_MODE", live);
@@ -198,6 +307,21 @@ describe("workspace interactions", () => {
     expect(calls.lastIndexOf("/ready")).toBeLessThan(calls.indexOf("/me/recommend"));
   });
 
+  it("offers electronic design skills and saves them alongside existing skills", async () => {
+    const { user, fetchMock } = await openWorkspace();
+    await user.click(screen.getByRole("button", { name: "Edit profile" }));
+    const picker = screen.getByRole("combobox", { name: "Skills" });
+    const skills = ["EDA", "SKILL", "Cadence", "PCB"];
+    for (const name of skills) {
+      await user.type(picker, name.toLowerCase());
+      await user.click(screen.getByRole("option", { name }));
+    }
+    await user.click(screen.getAllByRole("button", { name: "Save profile" })[0]);
+    await screen.findByText("Profile saved. Dashboard is ready.");
+    const [, request] = fetchMock.mock.calls.find(([url, options]) => url.endsWith("/me/profile") && options.method === "PUT");
+    expect(JSON.parse(request.body).extracted_skills).toEqual([...candidate.extracted_skills, ...skills]);
+  });
+
   it("saves profile edits before allowing another recommendation run", async () => {
     const { user, fetchMock } = await openWorkspace();
     await user.click(screen.getByRole("button", { name: "Edit profile" }));
@@ -224,5 +348,136 @@ describe("shortlist navigation", () => {
     expect(screen.getByRole("heading", { name: "Engineering Intern 3" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Engineering Intern 21" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+  });
+});
+
+describe("V4 matching preview", () => {
+  const goals = ["Software QA Intern", "Product Management Intern"];
+  const profile = { ...candidate, ranking_version: "v4", sponsorship_status: "unknown" };
+  const resume = { suggestions: {
+    preferred_roles: goals.map((value) => ({ value, field: "preferred_roles" })),
+    extracted_skills: [{ field: "extracted_skills", value: "Selenium" }],
+    profile_flags: [
+      { field: "sponsorship_status", value: "required" },
+      { field: "target_term", value: "Summer 2027" }
+    ]
+  } };
+
+  async function saveProfile(user, fetchMock) {
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await screen.findByText("Profile saved. Dashboard is ready.");
+    const [, request] = fetchMock.mock.calls.find(([url, options]) => url.endsWith("/me/profile") && options.method === "PUT");
+    return JSON.parse(request.body);
+  }
+
+  it.each([
+    ["Keep current roles", candidate.preferred_roles],
+    ["Add selected", [...candidate.preferred_roles, goals[0]]],
+    ["Replace current roles", [goals[0]]]
+  ])("keeps suggested roles unselected until the user decides to %s", async (action, expected) => {
+    const { user, fetchMock } = await openWorkspace({ profile, resume });
+    await user.upload(document.querySelector("input[type=file]"), new File(["Sample"], "resume.txt"));
+    const goal = await screen.findByRole("checkbox", { name: goals[0] });
+    expect(goal.checked).toBe(false);
+    expect(screen.getByRole("button", { name: "Add selected" }).disabled).toBe(true);
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/me/profile/resume?version=v4"))).toBe(true);
+    await user.click(goal);
+    await user.click(screen.getByRole("button", { name: "Add profile details" }));
+    expect(screen.queryByRole("button", { name: "Remove " + goals[0] })).toBeNull();
+    expect(screen.getByLabelText("Visa sponsorship").value).toBe("unknown");
+    expect(screen.getByLabelText("Target term").value).toBe("");
+    await user.click(screen.getByRole("button", { name: action }));
+    expect(await saveProfile(user, fetchMock)).toMatchObject({
+      ranking_version: "v4", preferred_roles: expected, sponsorship_status: "unknown",
+      extracted_skills: [...candidate.extracted_skills, "Selenium"]
+    });
+  });
+
+  it("allows partial profiles and exploration after opting in", async () => {
+    const fetchMock = workspaceApi({ missingProfile: true });
+    const user = userEvent.setup();
+    render(<App accountUserId="account-a" />);
+    const toggle = screen.getByRole("switch", { name: "Use V4 matching" });
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("button", { name: "Save profile" }).disabled).toBe(true);
+    await user.click(toggle);
+    await user.selectOptions(screen.getByLabelText("Visa sponsorship"), "not_required");
+    expect(readStoredState("account-a").form.sponsorship_status).toBeUndefined();
+    expect(await saveProfile(user, fetchMock)).toMatchObject({
+      ranking_version: "v4", preferred_roles: [], extracted_skills: [], majors: [], grad_date: "",
+      sponsorship_need: false, sponsorship_status: "not_required", strict_term: false, include_adjacent: false
+    });
+    expect(screen.getByRole("button", { name: "Explore internships" })).toBeTruthy();
+  });
+
+  it("can default new drafts to V4 without upgrading an existing V3 profile", async () => {
+    vi.stubEnv("VITE_RANKING_V4", "true");
+    const { user, unmount } = await openWorkspace();
+    await user.click(screen.getByRole("button", { name: "Edit profile" }));
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
+    unmount();
+
+    workspaceApi({ missingProfile: true });
+    render(<App accountUserId="account-b" />);
+    const toggle = screen.getByRole("switch");
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    await user.type(screen.getByRole("combobox", { name: "Preferred roles" }), "Marine Cartography Intern{enter}");
+    expect(screen.getByText(/Matching is uncertain/).textContent).toContain("Marine Cartography Intern");
+  });
+
+  it("can explicitly save a return to V3 on an existing profile", async () => {
+    const { user, fetchMock } = await openWorkspace({ profile });
+    await user.click(screen.getByRole("button", { name: "Edit profile" }));
+    await user.click(screen.getByRole("switch"));
+    expect(await saveProfile(user, fetchMock)).toMatchObject({
+      ranking_version: "v3", preferred_roles: candidate.preferred_roles
+    });
+  });
+
+  it("loads catalog choices and saves only explicitly expanded scope", async () => {
+    const { user, fetchMock } = await openWorkspace({ profile });
+    await user.click(screen.getByRole("button", { name: "Edit profile" }));
+    await user.click(screen.getByRole("combobox", { name: "Preferred roles" }));
+    await user.click(await screen.findByRole("option", { name: goals[0] }));
+    const expand = screen.getByLabelText("Include related roles in a separate group");
+    const strict = screen.getByLabelText("Only available during the target term");
+    expect(expand.checked).toBe(false);
+    expect(strict.disabled).toBe(true);
+    await user.click(expand);
+    await user.type(screen.getByLabelText("Target term"), "Summer 2027");
+    await user.click(strict);
+    expect(await saveProfile(user, fetchMock)).toMatchObject({
+      preferred_roles: [...candidate.preferred_roles, goals[0]], include_adjacent: true,
+      strict_term: true, target_term: "Summer 2027"
+    });
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/catalog"))).toBe(true);
+  });
+
+  it("separates direct and related results and explains empty searches", async () => {
+    const user = userEvent.setup();
+    const coverage = { mode: "targeted", direct: 1, blocked_direct: 0, hidden_direct: 0, adjacent: 1, uncertain: 0, include_adjacent: true };
+    const direct = { ...job, scoring_version: "v4", priority_band: "B", priority_score: 66, role_relation: "direct", matched_role: "Software QA Intern" };
+    const related = { ...direct, job_id: "job-2", title: "Related role", role_relation: "adjacent" };
+    const renderPanel = (results, counts) => <RecommendationPanel dashboardJobView="recommendations"
+      selectedRun="run-2" onFilterChange={vi.fn()} recommendations={{ coverage: counts, results }} />;
+    const { rerender } = render(renderPanel([related, direct], coverage));
+    expect(screen.getByText("Direct match")).toBeTruthy();
+    expect(within(screen.getByRole("article")).getByText("Application priority")).toBeTruthy();
+    expect(screen.queryByText("Related work")).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Related roles/ }));
+    expect(screen.getByText("Related work")).toBeTruthy();
+    expect(screen.queryByText("Direct match")).toBeNull();
+    rerender(renderPanel([], { ...coverage, blocked_direct: 1 }));
+    expect(screen.getByText(/All direct roles had an eligibility conflict/)).toBeTruthy();
+    rerender(renderPanel([], { ...coverage, direct: 0, include_adjacent: false }));
+    expect(screen.getByText(/No direct openings/)).toBeTruthy();
+    expect(screen.getByText(/Enable related roles/)).toBeTruthy();
+    expect(screen.queryByLabelText("Recommendation filters")).toBeNull();
+    rerender(renderPanel([], { ...coverage, mode: "explore" }));
+    expect(screen.getByText(/No internships were available/)).toBeTruthy();
+    rerender(renderPanel([{ ...direct, role_relation: "explore", matched_role: null }], { ...coverage, mode: "explore" }));
+    expect(screen.getByText(/without a target/)).toBeTruthy();
   });
 });

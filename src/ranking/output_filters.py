@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from typing import Any, Dict, List
+
+from src.ranking.semantics import DIRECT_ROLE_THRESHOLD
 
 
 TITLE_TOKEN_ALIASES = {
     "ops": "operations",
     "engineering": "engineer",
 }
+
+_SHORTLIST_WINDOW = 10
 
 
 def _normalize_text(value: Any) -> str:
@@ -40,6 +45,11 @@ def _title_similarity(left_title: str, right_title: str) -> float:
 
 
 def _looks_like_similar_result(existing: Dict[str, Any], candidate: Dict[str, Any]) -> bool:
+    if existing.get("scoring_version") == "v4":
+        # Location, season and function variants have their own conditions.
+        if any(_normalize_text(existing.get(key)) != _normalize_text(candidate.get(key))
+               for key in ("location", "role_id", "title")):
+            return False
     if _normalize_text(existing.get("company", "")) != _normalize_text(candidate.get("company", "")):
         return False
 
@@ -86,6 +96,60 @@ def suppress_similar_results(results: List[Dict[str, Any]]) -> List[Dict[str, An
         accepted.append(candidate)
 
     return accepted
+
+
+def _can_pass(candidate: dict, earlier: dict) -> bool:
+    """Only break near ties, including ties caused by a priority ceiling."""
+    role = candidate.get("component_scores", {}).get("role_score", 0)
+    previous_role = earlier.get("component_scores", {}).get("role_score", 0)
+    if (
+        candidate["priority_band"] != earlier["priority_band"]
+        or candidate.get("role_relation") != earlier.get("role_relation")
+        or candidate["action_label"] != earlier["action_label"]
+        or role < DIRECT_ROLE_THRESHOLD <= previous_role
+        or (earlier["eligibility_status"] == "eligible" and candidate["eligibility_status"] != "eligible")
+        or candidate["priority_score"] < earlier["priority_score"] - 4
+        or candidate["score"] < earlier["score"] - 5
+        or candidate.get("feedback_adjustment", 0) < earlier.get("feedback_adjustment", 0)
+    ):
+        return False
+    deadline = earlier.get("days_to_deadline")
+    other = candidate.get("days_to_deadline")
+    return deadline is None or (other is not None and other <= deadline)
+
+
+def diversify_companies(results: list[dict]) -> list[dict]:
+    """Prefer less represented employers in the first ten, preserving all scores and rows."""
+    ordered = results.copy()
+    counts: Counter[str] = Counter()
+    for slot in range(min(_SHORTLIST_WINDOW, len(ordered))):
+        head = ordered[slot]
+        if head.get("priority_band") not in {"A", "B", "C"}:
+            break
+        company = _normalize_text(head.get("company"))
+        choice = slot
+        # Consider only the next ten. Check every displaced row so a
+        # lower-priority but stronger fit in the middle stays protected.
+        seen = {company}
+        if company and counts[company]:
+            end = min(slot + 1 + _SHORTLIST_WINDOW, len(ordered))
+            for index in range(slot + 1, end):
+                candidate = ordered[index]
+                key = _normalize_text(candidate.get("company"))
+                if not key or key in seen:
+                    continue
+                seen.add(key)
+                if counts[key] < counts[company] and all(
+                    counts[key] <= counts[_normalize_text(previous.get("company"))]
+                    and _can_pass(candidate, previous) for previous in ordered[slot:index]
+                ):
+                    choice, company = index, key
+                    if counts[company] == 0:
+                        break
+        if choice != slot:
+            ordered.insert(slot, ordered.pop(choice))
+        counts[company] += 1
+    return ordered
 
 
 def filter_results_for_output(

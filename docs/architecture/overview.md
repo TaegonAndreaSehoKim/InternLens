@@ -35,7 +35,7 @@ The two workflows share normalized job files. Refreshing a board does not update
 
 ## From a board hint to a published job
 
-1. [Board planning](../../src/ingestion/board_plan.py) reads three curated registries. The [directory reader](../../src/discovery/internship_feed.py) extracts provider and board identifiers from visible, active postings. Explicitly inactive registrations take precedence. The default discovery budget adds 24 high-volume boards and 12 rotating candidates when the pool is large enough.
+1. [Board planning](../../src/ingestion/board_plan.py) reads three curated registries. The [directory reader](../../src/discovery/internship_feed.py) extracts provider and board identifiers from visible, active postings. Explicitly inactive registrations take precedence. The default discovery budget adds 24 high-volume boards and 12 rotating candidates when the pool is large enough. Up to four of the rotating slots go to distinct additional employers advertising data internships.
 2. [Board fetching](../../src/ingestion/board_fetch.py) uses the providers' public APIs. The directory can suggest an employer, but only an official board response can supply a posting. A cheap prefilter limits expensive normalization. [Admission rules](../../src/ingestion/admission.py) check for credible internship evidence, identity, details, usable links, deadlines and closure signals before candidate-specific scoring.
 3. [Acquisition](../../src/ingestion/acquisition.py) merges results in plan order. A successful board replaces its old jobs, even if empty. Failed or unselected boards can contribute still-valid jobs until their original expiry. Explicitly disabled boards are dropped. Fresh records take precedence during duplicate suppression.
 4. Only freshly verified, distinct jobs qualify for the publication thresholds. The defaults require **10 jobs, 3 employers, at least 1 productive board and at most 2 failed boards**. On success the publisher installs `data/acquired/` with job files, compressed board responses and a manifest. A dry run or rejected refresh leaves the current snapshot in place.
@@ -58,10 +58,19 @@ The API resolves its default root once. Restart it after publishing the first ac
 
 ## From a profile to a shortlist
 
-The CLI and API normalize profile input through the [profile parser](../../src/preprocessing/profile_parser.py) and call [`build_shortlist`](../../src/ranking/pipeline.py). The pipeline scores the active jobs, optionally reranks with feedback, applies output filters, removes excluded job IDs and takes the requested number of results. The API builds the overview from the complete filtered list before truncation. See [ranking logic](ranking_logic.md) and the [evaluation protocol](ranking_evaluation.md).
+The CLI and API normalize profile input through the [profile parser](../../src/preprocessing/profile_parser.py) and call [`build_shortlist`](../../src/ranking/pipeline.py). Both versions separate profile fit, eligibility and application priority. The pipeline scores active jobs, optionally applies feedback, filters the results and diversifies near ties across employers. The API builds the overview from the complete filtered list before applying the requested limit.
+
+**V3 is the default.** Profiles without a version follow V3. Output flags control whether to omit blocked jobs, skip low-priority results and suppress similar listings. Stored-profile exclusions apply after those filters.
+
+**V4 is an opt-in preview.** The [role catalog](../../src/ranking/role_catalog.py) connects resume suggestions, browser choices and [job classification](../../src/ranking/role_match.py). With one or more selected goals, a run returns direct matches and, when requested, adjacent roles. Without goals, the user can explore internships. Only direct matches with sufficient evidence and no pending checks can reach Apply Now. V4 removes blocked and excluded jobs before similar-result suppression. The [coverage fields](schema.md#v4-profile-and-run-fields) distinguish a lack of direct work from eligibility conflicts and filtering, including when no results remain.
+
+See [ranking logic](ranking_logic.md) for the scoring rules and [V4 comparison](ranking_evaluation.md#v4-comparison) for the limits of the current evaluation.
 
 | Request | Behavior |
 | --- | --- |
+| `GET /catalog` | Public list of V4 role IDs, labels and skills. |
+| `POST /me/profile/resume` | Returns a reviewable import without changing the profile. The optional `version=v4` query selects the preview parser. |
+| `PUT /me/profile`, `PATCH /me/profile` | Save or update the account profile, including the version for subsequent runs. |
 | `POST /recommend` | Stateless ranking with inline inputs or the bundled examples when present. |
 | `POST /me/recommend` | Loads the account's `default` profile, feedback and current state. Saves a run by default. |
 | `POST /profiles/{profile_id}/recommend` | Same stored-profile workflow with an explicit profile ID within the current account. |
@@ -75,8 +84,10 @@ The CLI and API normalize profile input through the [profile parser](../../src/p
 
 - In development, the API uses `local_user` or the `X-InternLens-User-Id` header. This is a local testing convention. A bearer request to a dev API returns `409` to prevent accidental writes to a shared profile.
 - In Cognito mode, the [API verifier](../../src/api/auth.py) scopes stored data by the verified token's `sub`. The browser refreshes access tokens as needed and retries a `401` once. Sign-out clears the account's browser cache.
-- The normal workspace scopes its draft, selected run and recommendation filter to the account. Both demo modes skip browser draft persistence. Resume parsing returns suggestions for review. Saving the profile persists the selected fields.
-- The workspace requests up to 1,000 results with debug details and similar-result suppression, excludes applied and hidden jobs by default and paginates locally in groups of 20. Search, sorting and action filters operate on the returned results. Following an application link and marking a job applied are separate actions.
+- [Profile editing](../../frontend/src/profile/useProfile.js) uses the saved version when restoring an account. `VITE_RANKING_V4=true` starts a fresh draft in V4. The editor also offers a version switch. Changing the saved version affects future runs and leaves historical scores intact.
+- [Resume review](../../frontend/src/profile/resume.js) lets users add or skip extracted facts and projects. In V4, bulk acceptance leaves search preferences and sponsorship for separate review. Users can keep, add or replace target roles and save incomplete profiles.
+- The normal workspace scopes the draft, selected run and recommendation filter to the account. Both demo modes skip browser draft persistence. [Draft storage](../../frontend/src/profile/profileForm.js) excludes projects and authorized countries in both versions. V4 also excludes background text, notes and sponsorship answers. V3 can retain edits to those fields. Explicitly saved profile data is stored in SQLite.
+- The workspace requests up to 1,000 results with debug details and similar-result suppression, excludes applied and hidden jobs by default and paginates locally in groups of 20. V4 groups direct and related roles separately when both are present. Search, sorting and action filters operate on the selected group. Following an application link and marking a job applied are separate actions.
 
 ## Availability and deployment
 

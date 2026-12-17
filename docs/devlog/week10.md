@@ -38,7 +38,7 @@ The CLI and API now share one shortlist pipeline. Internship signals are shared 
 
 The [dashboard capture](../assets/internlens-dashboard.png) used **Fill example** with the published local snapshot. The header showed 849 active jobs and the shortlist showed 780 results after filtering. The built-in browser example and the CLI's example profile have different preferences.
 
-### Validation
+### Validation of the acquisition release
 
 - Local validation passed 484 Python tests and 75 frontend tests, frontend lint, the production build and 60 judgments across 4 profiles in the [fixed ranking evaluation](../architecture/ranking_evaluation.md).
 - [GitHub Actions run 49865787253](https://github.com/TaegonAndreaSehoKim/InternLens/actions/runs/49865787253) completed successfully for Python 3.12, Python 3.13 and the frontend including Playwright.
@@ -48,3 +48,19 @@ The [dashboard capture](../assets/internlens-dashboard.png) used **Fill example*
 ### Follow-up
 
 Monitor directory coverage, repeated board failures and misclassified roles as the selection rotates. Compare future snapshots using the report's verification and retention counts. Confirm deployed readiness separately from local validation and GitHub Actions.
+
+## Role-focused matching preview
+
+A second December 16 comparison used different resume imports against the same openings. General software goals were displacing specialist roles. Candidates outside software also lost skills during import, and missing education could prevent them from saving a profile.
+
+- Split the match score, eligibility checks and application priority in V3. Project evidence, alternative skill requirements, employer diversity and deadline checks now appear in the shared CLI and API flow.
+- Added an opt-in V4 editor. Applicants can save an incomplete profile, confirm goals separately from resume facts and keep related roles in their own group. The [new dashboard](../assets/internlens-v4.png) shows an example with a fictional frontend profile.
+- Added a common role catalog, broader skill recognition and run-level counts for direct, blocked, filtered and adjacent jobs. Stored runs retain their original assessment. The board rotation also gives smaller data and analytics employers a share of the existing discovery budget.
+
+### Validation of the preview
+
+Local checks passed 820 Python tests, 103 Vitest tests, three Playwright tests using Microsoft Edge, ESLint and the production build. The CLI and API agreed across all four combinations of strict term and related-role settings on a local test board.
+
+The [V4 comparison](../architecture/ranking_evaluation.md#v4-comparison) used 16 development resumes and 32 additional fictional resumes. With a supplied target on the later employer panel, direct matches increased from 21 to 34 across 96 slots. Empty slots also increased from 32 to 62. Six fields had no direct openings. Reviewing an unverified year-of-study requirement led to a correction and a rerun.
+
+**Decision.** Keep V3 as the default. It passed all thresholds on the curated 60 judgments. V4 missed Apply Now precision and strong-match recall for the data and ML candidate. Verify sponsorship handling, major and graduation extraction, and coverage for security and data analysis on fresh examples before another rollout decision.

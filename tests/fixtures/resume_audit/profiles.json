@@ -1,0 +1,90 @@
+{
+  "backend": {
+    "degree_level": "Bachelor's",
+    "major": "Computer Science",
+    "grad_date": "2028-05",
+    "preferred_roles": ["Backend Engineering Intern", "Software Engineering Intern"],
+    "extracted_skills": ["Java", "Spring Boot", "REST APIs", "Python", "SQL", "PostgreSQL", "Redis", "JUnit", "Docker", "AWS", "Git"],
+    "years_of_experience": 1,
+    "target_industries": ["Software"],
+    "preferred_locations": [],
+    "sponsorship_need": false
+  },
+  "data": {
+    "degree_level": "Master's",
+    "major": "Data Science",
+    "grad_date": "2027-12",
+    "preferred_roles": ["Data Engineering Intern", "Analytics Engineering Intern"],
+    "extracted_skills": ["Python", "SQL", "ETL", "Apache Airflow", "dbt", "Snowflake", "Spark", "AWS", "Tableau", "Git"],
+    "years_of_experience": 2,
+    "target_industries": ["Retail"],
+    "preferred_locations": [],
+    "sponsorship_need": false
+  },
+  "ml": {
+    "degree_level": "PhD",
+    "major": "Computer Science",
+    "grad_date": "2029-05",
+    "preferred_roles": ["Research Scientist Intern", "Machine Learning Research Intern"],
+    "extracted_skills": ["Machine Learning", "Deep Learning", "Computer Vision", "Image Segmentation", "Statistics", "Python", "PyTorch", "NumPy", "OpenCV", "CUDA", "Linux"],
+    "years_of_experience": 2,
+    "target_industries": ["Healthcare"],
+    "preferred_locations": [],
+    "sponsorship_need": false
+  },
+  "marketing": {
+    "degree_level": "Bachelor's",
+    "major": "Marketing",
+    "grad_date": "2030-05",
+    "preferred_roles": ["Marketing Intern", "Social Media Intern"],
+    "extracted_skills": ["Canva", "Instagram", "Copywriting", "Excel", "PowerPoint"],
+    "years_of_experience": 0,
+    "target_industries": ["Consumer Goods"],
+    "preferred_locations": [],
+    "sponsorship_need": false
+  },
+  "finance": {
+    "degree_level": "Bachelor's",
+    "major": "Finance",
+    "grad_date": "2028-05",
+    "preferred_roles": ["Financial Analyst Intern", "Investment Banking Intern"],
+    "extracted_skills": ["Financial Modeling", "Valuation", "Accounting", "Financial Reporting", "Variance Analysis", "Discounted Cash Flow Analysis", "Excel", "PowerPoint", "Bloomberg Terminal"],
+    "years_of_experience": 1,
+    "target_industries": ["Financial Services"],
+    "preferred_locations": [],
+    "sponsorship_need": false
+  },
+  "hardware": {
+    "degree_level": "Master's",
+    "major": "Electrical Engineering",
+    "grad_date": "2028-06",
+    "preferred_roles": ["EDA Software Intern", "Physical Design Intern"],
+    "extracted_skills": ["EDA", "Physical Design", "Cadence", "Virtuoso", "SKILL", "Tcl", "Python", "Verilog", "FPGA", "PCB"],
+    "years_of_experience": 1,
+    "target_industries": ["Semiconductors"],
+    "preferred_locations": [],
+    "sponsorship_need": false
+  },
+  "mechanical": {
+    "degree_level": "Bachelor's",
+    "major": "Mechanical Engineering",
+    "grad_date": "2028-12",
+    "preferred_roles": ["Mechanical Engineering Intern", "Manufacturing Engineering Intern"],
+    "extracted_skills": ["SolidWorks", "GD&T", "Finite Element Analysis", "ANSYS", "MATLAB", "CNC Machining", "3D Printing"],
+    "years_of_experience": 0,
+    "target_industries": ["Automotive"],
+    "preferred_locations": [],
+    "sponsorship_need": false
+  },
+  "design": {
+    "degree_level": "Master's",
+    "major": "Product Design",
+    "grad_date": "2028-05",
+    "preferred_roles": ["Product Design Intern", "UX Design Intern"],
+    "extracted_skills": ["User Research", "Wireframing", "Prototyping", "Usability Testing", "Interaction Design", "Accessibility", "Figma", "HTML", "CSS"],
+    "years_of_experience": 1,
+    "target_industries": ["Healthcare", "Software"],
+    "preferred_locations": [],
+    "sponsorship_need": false
+  }
+}

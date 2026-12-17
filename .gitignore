@@ -28,6 +28,8 @@ Thumbs.db
 !.env.example
 !frontend/.env.example
 data/app/
+# Personal resumes used for local evaluations
+data/sample_resume/
 data/.job-snapshot-*/
 data/acquired/
 data/.acquisition-*/

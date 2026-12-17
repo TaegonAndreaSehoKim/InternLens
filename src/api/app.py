@@ -18,6 +18,8 @@ from src.api.models import (
     DEFAULT_API_JOBS_DIR,
     CandidateProfilePayload,
     AccountProfilePayload,
+    CatalogResponse,
+    RankingVersion,
     ResumeParseResponse,
     FeedbackProfilePayload,
     RecommendRequest,
@@ -73,6 +75,8 @@ from src.storage.profile_store import (
 )
 from src.api.auth import current_user_id
 from src.ranking.pipeline import build_shortlist
+from src.ranking.role_catalog import CATALOG_VERSION, role_options
+from src.ranking.signals import V4_SKILLS, skill_label_v4
 from src.ranking.baseline_scorer import (
     _has_description_internship_signal,
     _has_explicit_internship_signal,
@@ -119,6 +123,10 @@ async def unexpected_server_error(request: Request, exc: Exception) -> JSONRespo
 
 PROFILE_FIELDS = (
     "profile_id",
+    "ranking_version",
+    "sponsorship_status",
+    "include_adjacent",
+    "strict_term",
     "resume_text",
     "degree_level",
     "major",
@@ -131,6 +139,11 @@ PROFILE_FIELDS = (
     "extracted_skills",
     "years_of_experience",
     "notes",
+    "projects",
+    "target_term",
+    "available_weeks",
+    "authorized_countries",
+    "prior_internship",
 )
 ACCOUNT_PROFILE_ID = "default"
 
@@ -147,10 +160,19 @@ def _build_profile_from_payload(profile_data: CandidateProfilePayload) -> Dict[s
     return normalize_candidate_profile(profile_data.model_dump())
 
 
-def _build_account_profile_from_payload(profile_data: AccountProfilePayload) -> Dict[str, Any]:
-    return normalize_candidate_profile(
-        profile_data.model_dump() | {"profile_id": ACCOUNT_PROFILE_ID}
-    )
+def _merge_profile_fields(profile: dict, changes: dict) -> dict:
+    """Preserve omitted fields, including V4 settings unknown to older clients."""
+    merged = _profile_input_payload(profile) | changes
+    if "major" in changes and "majors" not in changes:
+        merged["majors"] = []
+    elif "majors" in changes and "major" not in changes:
+        merged["major"] = ""
+    if merged.get("ranking_version") == "v4":
+        if "sponsorship_status" in changes:
+            merged["sponsorship_status"] = changes["sponsorship_status"] or "unknown"
+        elif changes.get("sponsorship_need") is True:
+            merged["sponsorship_status"] = "required"
+    return normalize_candidate_profile(merged)
 
 
 def _build_feedback_from_payload(feedback_data: FeedbackProfilePayload) -> Dict[str, Any]:
@@ -159,7 +181,8 @@ def _build_feedback_from_payload(feedback_data: FeedbackProfilePayload) -> Dict[
 
 
 def _profile_response_payload(profile: Dict[str, Any]) -> Dict[str, Any]:
-    return {field: profile[field] for field in PROFILE_FIELDS if field in profile} | {
+    return _profile_input_payload(profile) | {
+        "target_role_ids": profile.get("target_role_ids"),
         "created_at": profile["created_at"],
         "updated_at": profile["updated_at"],
     }
@@ -190,10 +213,13 @@ def _application_link(job: Dict[str, Any]) -> Optional[str]:
 
 
 def _build_watchouts(job: Dict[str, Any]) -> List[str]:
-    watchouts: List[str] = []
+    blockers = job.get("blocking_issues") or []
+    if blockers:
+        return blockers[:3]
 
-    for blocker in job.get("blocking_issues", []):
-        watchouts.append(blocker)
+    watchouts = list(job.get("verification_issues") or [])
+    if job.get("location_status") == "mismatch":
+        watchouts.append("Location differs from your preferences")
 
     if not watchouts:
         skill_gaps = job.get("skill_gaps", [])
@@ -211,6 +237,9 @@ def _build_user_summary(job: Dict[str, Any]) -> str:
     if eligibility_status == "blocked":
         return f"{fit_level.capitalize()} fit. Eligibility concern — {job['blocking_issues'][0]}"
 
+    if job.get("verification_issues"):
+        return f"{fit_level.capitalize()} fit. {job['verification_issues'][0]}."
+
     if reasons:
         return f"{fit_level.capitalize()} fit for this internship search: {reasons[0]}"
 
@@ -221,7 +250,7 @@ def _enrich_job_result(job: Dict[str, Any], *, include_debug: bool) -> Dict[str,
     enriched = dict(job)
     enriched["recommendation"] = _recommendation_code(job["action_label"])
     enriched["fit_level"] = _fit_level(float(job["score"]))
-    enriched["eligibility_status"] = _eligibility_status(job.get("blocking_issues", []))
+    enriched.setdefault("eligibility_status", _eligibility_status(job.get("blocking_issues", [])))
     enriched["summary"] = _build_user_summary(job)
     enriched["why_apply"] = list(job.get("reasons", []))[:3]
     enriched["watchouts"] = _build_watchouts(job)
@@ -239,6 +268,15 @@ def _enrich_job_result(job: Dict[str, Any], *, include_debug: bool) -> Dict[str,
             "feedback_adjustment",
             "reranked_score",
             "feedback_explanations",
+            "required_matches",
+            "preferred_matches",
+            "required_gaps",
+            "preferred_gaps",
+            "experience_matches",
+            "project_evidence",
+            "required_skill_groups",
+            "priority_factors",
+            "priority_ceiling",
         ):
             enriched[field] = None
 
@@ -294,7 +332,8 @@ def _highlighted_titles(jobs: List[Dict[str, Any]]) -> List[str]:
 def _build_recommend_overview(jobs: List[Dict[str, Any]]) -> RecommendOverview:
     action_counts = Counter(job.get("action_label", "") for job in jobs)
     total_blocked = sum(1 for job in jobs if job.get("blocking_issues"))
-    total_eligible = len(jobs) - total_blocked
+    needs_verification = sum(job.get("eligibility_status") == "needs_verification" for job in jobs)
+    total_eligible = len(jobs) - total_blocked - needs_verification
 
     return RecommendOverview(
         total_apply_now=action_counts.get("Apply Now", 0),
@@ -302,6 +341,7 @@ def _build_recommend_overview(jobs: List[Dict[str, Any]]) -> RecommendOverview:
         total_skip=action_counts.get("Skip", 0),
         total_eligible=total_eligible,
         total_blocked=total_blocked,
+        total_needs_verification=needs_verification,
         top_locations=_top_locations(jobs),
         common_blockers=_common_blockers(jobs),
         highlighted_titles=_highlighted_titles(jobs),
@@ -512,6 +552,7 @@ def _build_recommend_response(
         total_jobs_scored=shortlist.total_jobs_scored,
         returned_jobs=len(job_results),
         overview=_build_recommend_overview(shortlist.visible_jobs),
+        coverage=shortlist.coverage,
         results=job_results,
     )
 
@@ -519,6 +560,16 @@ def _build_recommend_response(
 @app.get("/health")
 def health() -> Dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/catalog", response_model=CatalogResponse)
+def catalog() -> CatalogResponse:
+    """Public choices from the same vocabulary the V4 parser and ranker use."""
+    return CatalogResponse(
+        version=CATALOG_VERSION,
+        roles=role_options(),
+        skills=sorted({skill_label_v4(s) for s in V4_SKILLS}, key=str.casefold),
+    )
 
 
 @app.get("/ready", response_model=CorpusReadinessResponse, responses={503: {"model": CorpusReadinessResponse}})
@@ -544,8 +595,18 @@ def upsert_account_profile_endpoint(
     user_id: str = Depends(current_user_id),
 ) -> StoredProfileResponse:
     try:
-        normalized_profile = _build_account_profile_from_payload(profile_data)
         existing_profile = get_profile(_database_path(), ACCOUNT_PROFILE_ID, user_id=user_id)
+        # Treat partial V4 saves as updates. A legacy PUT cannot silently opt a
+        # profile out of V4 just because its client has no ranking_version field.
+        if profile_data.ranking_version == "v4" or (existing_profile or {}).get("ranking_version") == "v4":
+            normalized_profile = _merge_profile_fields(
+                existing_profile or {"profile_id": ACCOUNT_PROFILE_ID},
+                profile_data.model_dump(exclude_unset=True),
+            )
+        else:
+            normalized_profile = normalize_candidate_profile(
+                profile_data.model_dump() | {"profile_id": ACCOUNT_PROFILE_ID}
+            )
         if existing_profile is None:
             stored_profile = create_profile(_database_path(), normalized_profile, user_id=user_id)
         else:
@@ -563,14 +624,30 @@ def get_account_profile_endpoint(
     return get_profile_endpoint(ACCOUNT_PROFILE_ID, user_id=user_id)
 
 
+@app.patch("/me/profile", response_model=StoredProfileResponse)
+def update_account_profile_endpoint(
+    profile_update: ProfileUpdatePayload,
+    user_id: str = Depends(current_user_id),
+) -> StoredProfileResponse:
+    return update_profile_endpoint(ACCOUNT_PROFILE_ID, profile_update, user_id=user_id)
+
+
 @app.post("/me/profile/resume", response_model=ResumeParseResponse)
 def parse_account_resume_endpoint(
     file: UploadFile = File(...),
+    version: RankingVersion = "v3",
     user_id: str = Depends(current_user_id),
 ) -> ResumeParseResponse:
+    filename = file.filename or "resume"
     try:
         content = file.file.read(MAX_RESUME_BYTES + 1)
-        parsed = parse_resume_file(file.filename or "resume", content)
+        if version == "v4":
+            parsed = parse_resume_file(filename, content, version=version)
+            # Offer candidate goals for review without declaring search intent.
+            parsed.update(ranking_version="v4", resume_text="", preferred_roles=[])
+            filename = "resume" + Path(filename).suffix.lower()
+        else:
+            parsed = parse_resume_file(filename, content)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
@@ -578,10 +655,12 @@ def parse_account_resume_endpoint(
 
     warnings = parsed.pop("warnings", [])
     suggestions = parsed.pop("suggestions", {})
+    projects = parsed.pop("projects", [])
     payload = AccountProfilePayload(**parsed)
     preview = " ".join(payload.resume_text.split())[:360]
     return ResumeParseResponse(
-        filename=file.filename or "resume",
+        filename=filename,
+        projects=projects,
         parsed_profile=payload,
         suggestions=suggestions,
         warnings=warnings,
@@ -696,10 +775,7 @@ def update_profile_endpoint(
         if existing_profile is None:
             raise HTTPException(status_code=404, detail=f"Profile not found: {profile_id}")
 
-        merged_profile = _profile_input_payload(existing_profile)
-        merged_profile.update(profile_update.model_dump(exclude_none=True))
-        merged_profile["profile_id"] = profile_id
-        normalized_profile = normalize_candidate_profile(merged_profile)
+        normalized_profile = _merge_profile_fields(existing_profile, profile_update.changes())
         stored_profile = update_profile(_database_path(), normalized_profile, user_id=user_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -951,6 +1027,7 @@ def get_profile_recommendation_run(
         total_jobs_scored=run["total_jobs_scored"],
         returned_jobs=run["returned_jobs"],
         overview=_stored_overview(run),
+        coverage=(run.get("overview") or {}).get("coverage"),
         results=[
             JobResult(**result)
             for result in _annotate_results_with_job_state(run["results"], job_state_by_id)
@@ -1047,6 +1124,11 @@ def recommend_for_profile(
         )
 
         if request.save_run:
+            # Snapshot diagnostics alongside the aggregate counts, even when
+            # there is no first result from which to recover the ranking version.
+            overview = response.overview.model_dump()
+            if response.coverage is not None:
+                overview["coverage"] = response.coverage.model_dump()
             persisted_run = create_recommendation_run(
                 _database_path(),
                 profile_id=profile_id,
@@ -1062,7 +1144,7 @@ def recommend_for_profile(
                 feedback_source=response.feedback_source,
                 total_jobs_scored=response.total_jobs_scored,
                 returned_jobs=response.returned_jobs,
-                overview=response.overview.model_dump(),
+                overview=overview,
                 results=[result.model_dump(exclude_none=True) for result in response.results],
             )
             response.run_id = persisted_run["run_id"]

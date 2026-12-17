@@ -1,0 +1,610 @@
+[
+  {
+    "id": "frontend_1",
+    "field": "frontend",
+    "text": "FRONT END DEVELOPER INTERNSHIP\nSeeking a summer position building web interfaces for public services.\n\nEDUCATION\nB.S. in Informatics, Gull Harbor College\nExpected graduation May 2028\n\nCampus work\nWeb assistant | Sep 2025 to present\nConverted a student club directory from a static page into a searchable React view. Wrote TypeScript filters and updated the HTML and CSS for small displays. Added checks for empty lists in Jest. Reviewed changes from two other students using Git.\n\nCommunity\nGuide first-year students through registration during orientation week.",
+    "role": "Frontend Engineering Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Informatics",
+    "graduation": "2028-05",
+    "skills": [
+      "React",
+      "TypeScript",
+      "HTML",
+      "CSS",
+      "Jest",
+      "Git"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "frontend_2",
+    "field": "frontend",
+    "text": "Education & Training\nStone Arch Institute | MS Computer Science | December 2027\nBFA Illustration, Stone Arch Institute, May 2024\n\nSelected work\nCity Bus Tracker\n• Prototyped route cards in Figma after observing four passengers use ticket machines.\n• Shipped a Vue.js and JavaScript interface with Sass themes. Added ARIA labels to every stop marker and wrote Playwright tests for switching lines.\n\nVolunteer work\nDesigned weekend workshop handouts for a neighborhood print studio.\n\nI will not need employment sponsorship now or in the future.",
+    "role": "Frontend Engineering Intern",
+    "explicit_role": false,
+    "degree": "Master's",
+    "major": "Computer Science",
+    "graduation": "2027-12",
+    "skills": [
+      "Vue.js",
+      "JavaScript",
+      "Sass",
+      "Playwright",
+      "Figma",
+      "ARIA"
+    ],
+    "sponsorship": false
+  },
+  {
+    "id": "security_1",
+    "field": "security",
+    "text": "Objective\nLooking for a summer internship in information security, ideally on a monitoring team.\n\nClasses and education\nLakehaven Polytechnic — Bachelor of Science in Information Systems, June 2029\n\nLab experience\nNetwork lab assistant, August 2026–present\nRebuilt the Linux lab machines with a Bash script. Used Wireshark to document why several classroom laptops lost connectivity. Compared the department's device list against an authorized Nmap inventory of the practice network.\n\nIndependent project\nImported practice alerts into Splunk and used Python to group repeated events by source.",
+    "role": "Cybersecurity Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Information Systems",
+    "graduation": "2029-06",
+    "skills": [
+      "Linux",
+      "Wireshark",
+      "Nmap",
+      "Python",
+      "Splunk",
+      "Bash"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "security_2",
+    "field": "security",
+    "text": "Graduate student seeking a cybersecurity analyst internship in identity protection.\n\nCurrent program\nM.S., Cybersecurity\nRed Fir University\nExpected 05/2027\n\nWork history\nAccess support technician\nMoorland Books | 2023–2025\nChecked inactive accounts in Active Directory and wrote a PowerShell report for supervisor review. Coordinated account closures with managers using a shared Excel tracker.\n\nCourse project\nDeveloped KQL queries for Microsoft Sentinel to investigate failed sign-ins in a training Azure tenant. Explained alert thresholds in a short runbook for classmates.\n\nWill require visa sponsorship after graduation.",
+    "role": "Cybersecurity Intern",
+    "explicit_role": true,
+    "degree": "Master's",
+    "major": "Cybersecurity",
+    "graduation": "2027-05",
+    "skills": [
+      "PowerShell",
+      "Microsoft Sentinel",
+      "Active Directory",
+      "Azure",
+      "KQL",
+      "Excel"
+    ],
+    "sponsorship": true
+  },
+  {
+    "id": "embedded_1",
+    "field": "embedded",
+    "text": "Target position\nEmbedded software development intern, summer 2027\n\nEducation\nNorth Canal University\nElectrical Engineering, B.S. • anticipated Dec 2028\n\nSolar car team\nFirmware contributor | January 2026 – current\nWrote C drivers for an STM32 controller that reads battery temperature over I2C. Scheduled sensor polling under FreeRTOS and streamed logs through UART. Tracked firmware revisions with Git. Helped new team members reproduce an intermittent sensor reset during bench testing.\n\nOther employment\nTutored first-year students in introductory circuit theory and lab preparation.",
+    "role": "Embedded Software Engineering Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Electrical Engineering",
+    "graduation": "2028-12",
+    "skills": [
+      "C",
+      "FreeRTOS",
+      "STM32",
+      "I2C",
+      "UART",
+      "Git"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "embedded_2",
+    "field": "embedded",
+    "text": "PROJECTS\nWater-level logger\nBuilt a low-power ARM device for a student wetlands survey. Configured Zephyr threads to sample a sensor over SPI and implemented a circular buffer in C++. Used JTAG to trace a sporadic wake-up fault. Reorganized the CMake build so classmates could select their board without editing source files.\n\nACADEMIC BACKGROUND\nTide Pool Institute\nMaster of Science in Computer Engineering | March 2028\nBachelor of Engineering in Electronics | July 2025\n\nI need employer sponsorship for continued employment.",
+    "role": "Embedded Software Engineering Intern",
+    "explicit_role": false,
+    "degree": "Master's",
+    "major": "Computer Engineering",
+    "graduation": "2028-03",
+    "skills": [
+      "C++",
+      "Zephyr",
+      "SPI",
+      "ARM",
+      "JTAG",
+      "CMake"
+    ],
+    "sponsorship": true
+  },
+  {
+    "id": "devops_1",
+    "field": "devops",
+    "text": "Seeking a DevOps engineering internship supporting cloud deployments.\n\nDegree\nGrove Ferry College — BS in Information Technology\nMay 2028 expected\n\nPracticum | School newspaper\nDeployed the paper's preview environment to AWS with Terraform. Moved the build into Docker and set up GitHub Actions to publish approved changes. Used Prometheus to track disk use on the Linux host. Practiced restoring an earlier release with two student editors.\n\nLeadership\nCoordinate a campus repair night and organize spare equipment donations.\n\nNo visa sponsorship required.",
+    "role": "DevOps Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Information Technology",
+    "graduation": "2028-05",
+    "skills": [
+      "AWS",
+      "Terraform",
+      "Docker",
+      "GitHub Actions",
+      "Linux",
+      "Prometheus"
+    ],
+    "sponsorship": false
+  },
+  {
+    "id": "devops_2",
+    "field": "devops",
+    "text": "Education\nMSc Software Engineering, Juniper Sound University, graduating August 2027\nBSc Mathematics, June 2023\n\nSummary\nFormer systems assistant pursuing a DevOps internship with a service reliability focus.\n\nSelected experience\nPlatform assistant • Copper Ferry Library • 2023 to 2025\nMaintained Kubernetes deployments and reviewed Helm configuration changes. Published a Grafana dashboard showing error rates during catalog imports. Created Ansible tasks to replace handwritten workstation setup notes.\n\nCapstone\nImplemented a small Go health checker and connected it to a Jenkins build to catch configuration errors before rollout.",
+    "role": "DevOps Intern",
+    "explicit_role": true,
+    "degree": "Master's",
+    "major": "Software Engineering",
+    "graduation": "2027-08",
+    "skills": [
+      "Kubernetes",
+      "Helm",
+      "Grafana",
+      "Ansible",
+      "Go",
+      "Jenkins"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "qa_1",
+    "field": "qa",
+    "text": "Software Quality Assurance Internship\nInterested in testing tools for small businesses.\n\nEducation\nCedar Tunnel University\nBachelor of Science, Computer Science\nExpected April 2028\n\nTeam projects\nRental kiosk\nDesigned test cases for late returns and duplicate reservations. Automated the checkout path in Selenium with Java. Added boundary checks using JUnit and verified rental records with SQL queries. Shared a Postman collection for exercising the return endpoint.\n\nCampus job\nRecorded reproduction steps for student portal bugs in Jira while staffing the evening help desk.",
+    "role": "Software QA Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Computer Science",
+    "graduation": "2028-04",
+    "skills": [
+      "Selenium",
+      "Java",
+      "JUnit",
+      "Postman",
+      "Jira",
+      "SQL"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "qa_2",
+    "field": "qa",
+    "text": "ACADEMICS\nBachelor's in Software Engineering\nElm Bluff College | May 2029\n\nExperience\nStudent tester, Online Learning Office\nOct 2025 – Present\nVerified grade calculations against sample assignments and tracked results in TestRail. Reproduced issues reported by instructors. Created Cypress tests in JavaScript for the grade export screen and kept test fixtures in Git.\n\nWeekend project\nDeveloped a Python utility for validating schedule uploads. Used pytest to check malformed dates, empty files and repeated students.\n\nSponsorship is not required.",
+    "role": "Software QA Intern",
+    "explicit_role": false,
+    "degree": "Bachelor's",
+    "major": "Software Engineering",
+    "graduation": "2029-05",
+    "skills": [
+      "Cypress",
+      "JavaScript",
+      "Git",
+      "TestRail",
+      "Python",
+      "pytest"
+    ],
+    "sponsorship": false
+  },
+  {
+    "id": "product_1",
+    "field": "product",
+    "text": "Undergraduate seeking a product management internship on a consumer app team.\n\nSchool\nAspen Reach University\nB.B.A. in Business Administration — Class of June 2028\n\nExperience\nProduct fellow, Campus Dining Innovation Lab\nRan user interviews with commuter students to understand meal pickup delays. Prototyped a handoff screen in Figma and summarized survey feedback in Excel. Practiced roadmapping during a planning session with the kitchen manager. Broke the chosen changes into Jira tickets and proposed A/B testing for two pickup reminders.\n\nService\nOrganize weekly pantry shipments for residents.",
+    "role": "Product Management Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Business Administration",
+    "graduation": "2028-06",
+    "skills": [
+      "Figma",
+      "Excel",
+      "Jira",
+      "user interviews",
+      "roadmapping",
+      "A/B testing"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "product_2",
+    "field": "product",
+    "text": "Objective — Product Manager Intern\n\nGraduate education\nMaster of Science in Information Systems\nBlue Peak University | September 2025 – December 2027\n\nProfessional experience\nClient onboarding associate, Sparrow Ledger\n2022 – 2025\nOwned customer discovery for a pilot serving local retailers. Grouped recurring support requests in Notion and mapped the first week of use in Miro. Worked with design to prioritize a simpler invitation flow.\n\nPracticum\nUsed SQL and Mixpanel to study sign-up completion. Presented a Tableau view of retention by launch cohort.\n\nI require employment sponsorship in the future.",
+    "role": "Product Management Intern",
+    "explicit_role": true,
+    "degree": "Master's",
+    "major": "Information Systems",
+    "graduation": "2027-12",
+    "skills": [
+      "SQL",
+      "Mixpanel",
+      "Notion",
+      "Miro",
+      "customer discovery",
+      "Tableau"
+    ],
+    "sponsorship": true
+  },
+  {
+    "id": "ios_1",
+    "field": "ios",
+    "text": "Education\nB.S. Computer Science | Pine Rail College | Expected May 2028\n\nCareer goal\nApplying for an iOS developer internship building native apps for travelers.\n\nApps\nTrail Notes\nCreated an offline trail journal in Swift and SwiftUI. Stored entries with Core Data and wrote XCTest checks for restoring saved walks. Managed builds in Xcode and shared early releases through TestFlight. Interviewed volunteer hikers about battery use during long trips.\n\nActivities\nLead a weekly peer group on debugging student projects.",
+    "role": "iOS Engineering Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Computer Science",
+    "graduation": "2028-05",
+    "skills": [
+      "Swift",
+      "SwiftUI",
+      "Xcode",
+      "XCTest",
+      "Core Data",
+      "TestFlight"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "ios_2",
+    "field": "ios",
+    "text": "EDUCATION\nRidgefield Technical College\nBachelor of Science in Computer Engineering, November 2027\n\nMobile projects\nLibrary seat finder\nRefactored an Objective-C availability screen into Swift while keeping the existing UIKit navigation. Connected live updates with Combine and profiled memory use in Xcode. Reviewed patches in Git with a team of three classmates.\n\nOther experience\nStudent assistant • Accessibility Center • 2025 to present\nPrepare large-print forms for orientation. Test campus apps with students who rely on screen readers and send findings to service owners.",
+    "role": "iOS Engineering Intern",
+    "explicit_role": false,
+    "degree": "Bachelor's",
+    "major": "Computer Engineering",
+    "graduation": "2027-11",
+    "skills": [
+      "Objective-C",
+      "UIKit",
+      "Swift",
+      "Xcode",
+      "Git",
+      "Combine"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "analyst_1",
+    "field": "analyst",
+    "text": "Looking for a data analytics internship in transportation.\n\nAcademic background\nFox Hollow University, BA Economics\nExpected graduation in May 2029\n\nTransit lab assistant\nCleaned rider survey files in Excel using Power Query. Matched them to station records with SQL and prepared a Tableau dashboard showing changes in peak hour usage. Checked unusual values against paper records before sending results to the director.\n\nCoursework project\nUsed Python and pandas to summarize service disruptions by route and weekday.\n\nNo current or future visa sponsorship needed.",
+    "role": "Data Analyst Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Economics",
+    "graduation": "2029-05",
+    "skills": [
+      "Excel",
+      "Power Query",
+      "SQL",
+      "Tableau",
+      "Python",
+      "pandas"
+    ],
+    "sponsorship": false
+  },
+  {
+    "id": "analyst_2",
+    "field": "analyst",
+    "text": "DATA ANALYST INTERN CANDIDATE\n\nEducation and honors\nMaster of Science, Statistics\nSummerfield Institute • June 2027\nDepartment fellowship recipient\n\nResearch experience\nSurvey lab, September 2025 – present\nRan SQL queries in BigQuery to compare response rates across neighborhoods. Prepared charts with R and ggplot2. Created a Power BI report for the outreach team and added filters for sampling region.\n\nPrior work\nScheduling assistant, Market Lane Clinic\nDocumented missed appointments in Excel and reviewed monthly totals with the front desk supervisor.",
+    "role": "Data Analyst Intern",
+    "explicit_role": true,
+    "degree": "Master's",
+    "major": "Statistics",
+    "graduation": "2027-06",
+    "skills": [
+      "R",
+      "ggplot2",
+      "BigQuery",
+      "Power BI",
+      "SQL",
+      "Excel"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "accounting_1",
+    "field": "accounting",
+    "text": "Education\nOakbridge College, Bachelor of Science in Accounting\nExpected May 2028\n\nObjective\nSeeking an accounting internship in a small business or nonprofit.\n\nBookkeeping assistant\nLittle Marsh Cooperative | July 2025 to present\nEnter vendor invoices in QuickBooks and maintain the accounts payable register. Prepare monthly bank reconciliations for the treasurer. Used Excel PivotTables to identify duplicate charges across two offices.\n\nCourse project\nDrafted journal entries for a simulated month-end close and corrected posting errors discovered by a classmate.",
+    "role": "Accounting Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Accounting",
+    "graduation": "2028-05",
+    "skills": [
+      "QuickBooks",
+      "Excel",
+      "PivotTables",
+      "bank reconciliations",
+      "accounts payable",
+      "journal entries"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "accounting_2",
+    "field": "accounting",
+    "text": "Experience\nFinance associate • Yarrow Street Foods • 2023–2025\nCompared supplier records with the general ledger in SAP. Supported financial reporting for three store locations. Performed monthly variance analysis in Excel and summarized unusual expenses for the controller in PowerPoint.\n\nGraduate studies\nNorth Coast School of Business\nMaster of Accounting | Expected September 2027\nBachelor of Commerce | April 2023\n\nCommunity\nVolunteer as a budgeting tutor for first-year students living off campus.\n\nFuture employer sponsorship will be required.",
+    "role": "Accounting Intern",
+    "explicit_role": false,
+    "degree": "Master's",
+    "major": "Accounting",
+    "graduation": "2027-09",
+    "skills": [
+      "SAP",
+      "Excel",
+      "financial reporting",
+      "general ledger",
+      "variance analysis",
+      "PowerPoint"
+    ],
+    "sponsorship": true
+  },
+  {
+    "id": "sales_1",
+    "field": "sales",
+    "text": "Career interests\nSeeking a sales development internship focused on business customers.\n\nEducation\nBA in Marketing • Red Barn College • December 2028\n\nExperience\nMembership representative, Campus Recreation\nContact local organizations about group memberships. Logged prospecting notes in Salesforce and used Excel to schedule follow-ups. Piloted a lead generation campaign combining cold calling and email outreach. Booked seven introductory meetings in one month.\n\nCampus activities\nHelp run the student speaking club and coach new members before their first event.\n\nI do not require sponsorship.",
+    "role": "Sales Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Marketing",
+    "graduation": "2028-12",
+    "skills": [
+      "Salesforce",
+      "lead generation",
+      "cold calling",
+      "prospecting",
+      "Excel",
+      "email outreach"
+    ],
+    "sponsorship": false
+  },
+  {
+    "id": "sales_2",
+    "field": "sales",
+    "text": "Sales Intern | Summer 2027\n\nSchool\nOrchard Mesa University\nBachelor of Arts, Communications | anticipated June 2029\n\nRetail associate\nCanyon Outdoor Exchange\nAugust 2025 – current\nRun product demonstrations for first-time campers. Handle customer service requests and track repeat visits in Google Sheets. Prepared a PowerPoint guide to equipment sizing for seasonal staff.\n\nStudent consulting group\nPracticed lead qualification for a local bike repair shop and entered call outcomes into HubSpot. Coordinated callbacks with the shop owner each Friday.",
+    "role": "Sales Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Communications",
+    "graduation": "2029-06",
+    "skills": [
+      "HubSpot",
+      "product demonstrations",
+      "customer service",
+      "PowerPoint",
+      "lead qualification",
+      "Google Sheets"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "hr_1",
+    "field": "hr",
+    "text": "Applying for a human resources internship with a recruiting team.\n\nEducation\nPrairie Station College\nBS in Human Resources, May 2028\n\nStudent employment office\nOffice assistant | Jan 2026 – Present\nCoordinate interview scheduling for library and dining jobs. Track onboarding forms in Workday and maintain a weekly Excel roster of new hires. Designed a Qualtrics survey to identify confusing steps in the application process. Summarized results for staff at the end of the semester.\n\nVolunteer\nWelcome new transfer students and lead short campus tours.",
+    "role": "Human Resources Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Human Resources",
+    "graduation": "2028-05",
+    "skills": [
+      "Workday",
+      "interview scheduling",
+      "onboarding",
+      "Excel",
+      "Qualtrics",
+      "recruiting"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "hr_2",
+    "field": "hr",
+    "text": "Graduate education\nMaster's degree in Industrial Psychology\nMeadow Gate University — August 2027\n\nEmployment\nTalent coordinator | Gleam Workshop | 2022–2025\nKept candidate schedules up to date in Greenhouse and facilitated orientation training for employees across four sites. Monitored new hire participation using Excel.\n\nResearch\nWorked with two classmates on survey design for an employee engagement study. Analyzed response patterns in SPSS and explained the findings to the project sponsor.\n\nAuthorized to work without employer sponsorship.",
+    "role": "Human Resources Intern",
+    "explicit_role": false,
+    "degree": "Master's",
+    "major": "Industrial Psychology",
+    "graduation": "2027-08",
+    "skills": [
+      "Greenhouse",
+      "employee engagement",
+      "survey design",
+      "SPSS",
+      "Excel",
+      "orientation training"
+    ],
+    "sponsorship": false
+  },
+  {
+    "id": "legal_1",
+    "field": "legal",
+    "text": "J.D. candidate seeking a legal internship in civil litigation.\n\nEducation\nGarnet Sound School of Law\nJuris Doctor, expected May 2028\nElm Cross College, BA in History, May 2024\n\nExperience\nTenant assistance clinic | Student advocate\nConduct client intake under attorney supervision and prepare hearing timelines. Use Westlaw and LexisNexis for legal research on notice requirements.\n\nAcademic work\nCompleted a legal writing seminar and reviewed peer memoranda for Bluebook citation accuracy. Presented a short oral argument before a mock appellate panel.",
+    "role": "Legal Intern",
+    "explicit_role": true,
+    "degree": "JD",
+    "major": "Law",
+    "graduation": "2028-05",
+    "skills": [
+      "Westlaw",
+      "LexisNexis",
+      "legal research",
+      "legal writing",
+      "Bluebook citation",
+      "client intake"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "legal_2",
+    "field": "legal",
+    "text": "Legal Intern — interested in consumer protection\n\nEducation\nJD, Rosebend University School of Law\nExpected graduation May 2029\nB.S. Economics, May 2026\n\nPrior experience\nRecords clerk, Pine House Advocacy Center\nAssisted with document review and organized filing dates. Wrote case summaries in Microsoft Word for a supervising attorney and flagged missing signatures.\n\nTraining\nCompleted legal research exercises using Westlaw. Participated in a contract review workshop on service agreements and cancellation terms.\n\nI will need visa sponsorship after completing my degree.",
+    "role": "Legal Intern",
+    "explicit_role": true,
+    "degree": "JD",
+    "major": "Law",
+    "graduation": "2029-05",
+    "skills": [
+      "contract review",
+      "Westlaw",
+      "case summaries",
+      "legal research",
+      "Microsoft Word",
+      "document review"
+    ],
+    "sponsorship": true
+  },
+  {
+    "id": "supply_1",
+    "field": "supply",
+    "text": "Education\nWillow Bend University | BBA in Supply Chain Management\nExpected graduation May 2028\n\nGoal\nSeeking a supply chain internship in procurement and supplier management.\n\nExperience\nReceiving assistant, North Loop Kitchens\nMaintained inventory control records in SAP and reported delivery discrepancies to the purchasing lead. Built an Excel tracker for open purchase orders and contacted vendors about overdue shipments.\n\nCapstone\nApplied demand forecasting to estimate how many meal kits to order for a summer program serving two schools.",
+    "role": "Supply Chain Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Supply Chain Management",
+    "graduation": "2028-05",
+    "skills": [
+      "SAP",
+      "inventory control",
+      "demand forecasting",
+      "Excel",
+      "procurement",
+      "supplier management"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "supply_2",
+    "field": "supply",
+    "text": "Professional experience\nDistribution coordinator, Blue Clay Ceramics\n2021 – 2025\nManaged daily logistics for orders leaving two warehouses. Used Oracle ERP to check stock levels and investigate delayed shipments. Prepared a Power BI dashboard of freight costs by carrier.\n\nEducation\nM.S. Industrial Engineering • River Stone Institute • Expected Dec 2027\n\nGraduate practicum\nExtracted packing times with SQL and compared weekend shifts in Tableau. Proposed changes to warehouse management practices that reduced walking distance in a simulated fulfillment center.",
+    "role": "Supply Chain Intern",
+    "explicit_role": false,
+    "degree": "Master's",
+    "major": "Industrial Engineering",
+    "graduation": "2027-12",
+    "skills": [
+      "Oracle ERP",
+      "Power BI",
+      "warehouse management",
+      "logistics",
+      "SQL",
+      "Tableau"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "electrical_1",
+    "field": "electrical",
+    "text": "Electrical engineering internship candidate\n\nEducation\nB.S. in Electrical Engineering, graduation June 2028\nSpruce Valley University\n\nLab projects\nBattery monitor\nSimulated the amplifier in LTspice before completing the PCB layout in KiCad. Assembled three prototypes and measured output noise with an oscilloscope. Checked each supply rail with a digital multimeter and repaired a loose connector.\n\nActivities\nRun introductory soldering sessions for new members of the robotics society. Maintain the workbench sign-out sheet.\n\nNo sponsorship is required.",
+    "role": "Electrical Engineering Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Electrical Engineering",
+    "graduation": "2028-06",
+    "skills": [
+      "KiCad",
+      "LTspice",
+      "PCB layout",
+      "soldering",
+      "oscilloscope",
+      "digital multimeter"
+    ],
+    "sponsorship": false
+  },
+  {
+    "id": "electrical_2",
+    "field": "electrical",
+    "text": "Objective\nLooking for an electrical engineer intern position in instrumentation.\n\nAcademic background\nMaster of Science, Electrical Engineering\nHilltop Bay University • May 2027\nBachelor of Technology, Electronics • June 2024\n\nResearch assistant\nApplied signal processing in MATLAB to remove noise from pressure sensor measurements. Tested a control model with Simulink and automated repeated measurements in LabVIEW.\n\nPrevious work\nPrepared circuit design diagrams with Altium Designer and documented component substitutions for a small manufacturing team.\n\nI require visa sponsorship for employment.",
+    "role": "Electrical Engineering Intern",
+    "explicit_role": true,
+    "degree": "Master's",
+    "major": "Electrical Engineering",
+    "graduation": "2027-05",
+    "skills": [
+      "MATLAB",
+      "Simulink",
+      "Altium Designer",
+      "signal processing",
+      "LabVIEW",
+      "circuit design"
+    ],
+    "sponsorship": true
+  },
+  {
+    "id": "civil_1",
+    "field": "civil",
+    "text": "Civil Engineering Intern\nInterested in municipal road and drainage projects.\n\nEducation\nMoss Plain State University\nBachelor of Science in Civil Engineering, expected May 2029\n\nField work\nAssisted a surveying crew with elevation measurements on a proposed cycle path. Checked field notes against a map in ArcGIS Pro and organized photos by location.\n\nStudent projects\nDrafted a grading plan in Civil 3D and prepared detail sheets in AutoCAD. Used Excel for cost estimation and compared two options for resurfacing the road.",
+    "role": "Civil Engineering Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Civil Engineering",
+    "graduation": "2029-05",
+    "skills": [
+      "AutoCAD",
+      "Civil 3D",
+      "surveying",
+      "ArcGIS Pro",
+      "cost estimation",
+      "Excel"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "civil_2",
+    "field": "civil",
+    "text": "EDUCATION\nEast Summit University\nMS in Civil Engineering | January 2026 – December 2027\n\nPROJECT EXPERIENCE\nCommunity center renovation\nCreated a Revit model from existing AutoCAD drawings. Used ETABS for structural analysis of roof loading and documented revisions in Bluebeam. Coordinated a walk-through with architecture students to resolve clearance concerns.\n\nEMPLOYMENT\nMaterials technician, North Fork Testing\nConducted concrete testing for a bridge replacement project. Reviewed batch records and maintained a daily log of sample curing conditions.",
+    "role": "Civil Engineering Intern",
+    "explicit_role": false,
+    "degree": "Master's",
+    "major": "Civil Engineering",
+    "graduation": "2027-12",
+    "skills": [
+      "Revit",
+      "ETABS",
+      "structural analysis",
+      "AutoCAD",
+      "concrete testing",
+      "Bluebeam"
+    ],
+    "sponsorship": null
+  },
+  {
+    "id": "biology_1",
+    "field": "biology",
+    "text": "Undergraduate looking for a biology research internship in a plant science lab.\n\nEducation\nBachelor of Science in Biology\nLake Moraine College | May 2028\n\nResearch experience\nSeed diversity project\nPrepared leaf samples for PCR and assessed DNA fragments with gel electrophoresis. Recorded germination rates in Excel. Used R to compare trays under two light conditions and presented results at the undergraduate research fair.\n\nTeaching\nAssist first-year students with pipetting and microscopy during introductory lab sessions.\n\nEmployer sponsorship is not required.",
+    "role": "Biology Research Intern",
+    "explicit_role": true,
+    "degree": "Bachelor's",
+    "major": "Biology",
+    "graduation": "2028-05",
+    "skills": [
+      "PCR",
+      "gel electrophoresis",
+      "microscopy",
+      "pipetting",
+      "R",
+      "Excel"
+    ],
+    "sponsorship": false
+  },
+  {
+    "id": "biology_2",
+    "field": "biology",
+    "text": "Research interests\nSeeking a summer research internship in molecular biology to study immune cell responses.\n\nEducation\nPh.D. in Molecular Biology, Coast Range University\nExpected August 2029\nBachelor of Science in Biochemistry, June 2023\n\nGraduate researcher\nMaintained cell culture stocks and collected samples at defined time points. Measured expression changes by qPCR and Western blotting. Analyzed flow cytometry output with Python and prepared figures in GraphPad Prism.\n\nService\nOrganize weekly research talks for visiting scholars.\n\nI will need employer sponsorship in the future.",
+    "role": "Biology Research Intern",
+    "explicit_role": true,
+    "degree": "PhD",
+    "major": "Molecular Biology",
+    "graduation": "2029-08",
+    "skills": [
+      "cell culture",
+      "Western blotting",
+      "flow cytometry",
+      "qPCR",
+      "GraphPad Prism",
+      "Python"
+    ],
+    "sponsorship": true
+  }
+]

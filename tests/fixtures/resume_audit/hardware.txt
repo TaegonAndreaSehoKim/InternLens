@@ -1,0 +1,24 @@
+Tobin Kestrow
+Electronic design automation for semiconductors
+Open to EDA Software Intern and Physical Design Intern roles in summer 2027.
+
+Education
+Juniper Basin University
+Master of Science in Electrical Engineering | Expected June 2028
+Bachelor of Science in Computer Engineering | June 2025
+
+Industry experience
+Layout Automation Associate | Quill Mesa Circuits | July 2025 - June 2026
+One year of experience on a six-person physical design team.
+- Developed SKILL scripts for Cadence Virtuoso to place guard rings and label
+  test pads. Reduced setup time for a reference block from 47 to 16 minutes.
+- Automated extraction of design rule check logs in Python. Grouped 800 violations
+  into 12 recurring patterns and reviewed representative cases with layout engineers.
+- Maintained Tcl scripts that compared timing reports across two process corners.
+
+Lab projects
+Designed a four-layer PCB for an FPGA test fixture and validated its serial link
+with a Verilog loopback module. Ran 32 test vectors at each of three clock rates.
+
+Tools and methods
+EDA, physical design, Cadence, Virtuoso, SKILL, Tcl, Python, Verilog, FPGA, PCB

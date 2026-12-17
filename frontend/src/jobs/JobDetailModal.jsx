@@ -1,7 +1,8 @@
 import { jobLabel } from "../format";
 import { Modal } from "../ui/Modal";
-import { checkedAgeLabel, postedAgeLabel } from "../recommendationHelpers";
+import { checkedAgeLabel, hasPriorityModel, postedAgeLabel } from "../recommendationHelpers";
 import { positiveEvidence, skillGapSignals, skillSignals, watchoutEvidence } from "./matchSignals";
+import { AssessmentEvidence, AssessmentSummary } from "./Assessment";
 
 export function JobDetailModal({ detail, summaryJob, status, onClose, onOpenApplication }) {
   const isOpen = status.loading || status.error || detail || summaryJob;
@@ -10,6 +11,7 @@ export function JobDetailModal({ detail, summaryJob, status, onClose, onOpenAppl
   }
 
   const visibleJob = detail ?? summaryJob;
+  const showPriority = hasPriorityModel(summaryJob);
   const matchedSkills = skillSignals(summaryJob ?? {});
   const skillGaps = skillGapSignals(summaryJob ?? {});
   const positives = positiveEvidence(summaryJob ?? {});
@@ -84,15 +86,24 @@ export function JobDetailModal({ detail, summaryJob, status, onClose, onOpenAppl
 
             <section>
               <h3>Application decision</h3>
-              <div className="detail-signal-columns">
-                <DetailList title="Why it fits" items={positives} empty="No strong positive signals surfaced." />
-                <DetailList title="What to check" items={watchouts} empty="No major watchouts surfaced." />
-              </div>
-              {(matchedSkills.length > 0 || skillGaps.length > 0) && (
-                <div className="detail-decision-tags">
-                  {matchedSkills.slice(0, 6).map((skill) => <span key={`match-${skill}`}>{skill}</span>)}
-                  {skillGaps.slice(0, 4).map((skill) => <span className="gap" key={`gap-${skill}`}>Check {skill}</span>)}
-                </div>
+              {showPriority ? (
+                <>
+                  <AssessmentSummary job={summaryJob} />
+                  <AssessmentEvidence job={summaryJob} />
+                </>
+              ) : (
+                <>
+                  <div className="detail-signal-columns">
+                    <DetailList title="Why it fits" items={positives} empty="No strong positive signals surfaced." />
+                    <DetailList title="What to check" items={watchouts} empty="No major watchouts surfaced." />
+                  </div>
+                  {(matchedSkills.length > 0 || skillGaps.length > 0) && (
+                    <div className="detail-decision-tags">
+                      {matchedSkills.slice(0, 6).map((skill) => <span key={`match-${skill}`}>{skill}</span>)}
+                      {skillGaps.slice(0, 4).map((skill) => <span className="gap" key={`gap-${skill}`}>Check {skill}</span>)}
+                    </div>
+                  )}
+                </>
               )}
             </section>
 
@@ -117,11 +128,11 @@ export function JobDetailModal({ detail, summaryJob, status, onClose, onOpenAppl
             )}
 
             <section>
-              <h3>Signals to review</h3>
+              <h3>Posting signals</h3>
               {signals.length > 0 || blockers.length > 0 ? (
                 <div className="detail-signal-columns">
                   <DetailList title="Internship signals" items={signals} empty="No strong internship signals found." />
-                  <DetailList title="Possible blockers" items={blockers} empty="No major blockers surfaced." />
+                  <DetailList title="Possible blockers" items={blockers} empty="No additional restrictions identified in the posting." />
                 </div>
               ) : (
                 <p>No extra signals found.</p>

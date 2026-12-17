@@ -53,6 +53,10 @@ Board identity combines the provider and case-insensitive identifier. Requests r
 3. Allocate up to `--discovery-budget` extra boards. The default of 36 takes the top 24 and rotates 12 through the remaining candidates by UTC date. In general, one third of the budget rounded down goes to rotation. An unchanged directory yields the same selection within a UTC day.
 4. Fetch each selected board's public listings, including eligible openings missing from the directory. Directory results supply board identifiers and company labels. For discovered Greenhouse boards, a usable ATS company name takes precedence after trimming common recruiting campaign suffixes.
 
+Up to one third of rotating slots (four by default) go to employers advertising data engineering, data infrastructure, analytics or business intelligence internships. A current, visible title must explicitly identify both the specialty and an internship or co-op. The broad AI/ML/Data category alone cannot trigger this allocation. The reader retains a flag per board and discards the directory titles.
+
+The focused rotation takes the highest-ranked qualifying board per case-insensitive employer name, excluding employers already covered by the registry or fixed selection. The general rotation advances through the entire remaining list, skipping boards already selected that day. It gets any unused slots. At the default budget, the general rotation advances by eight to twelve boards per day. This improves coverage of smaller data teams at the cost of a longer cycle for other boards. The report's `discovery.data_rotation_candidates` counts qualifying employers and `discovery.data_rotated` counts slots used within `discovery.rotated`. These are planning counts. Only the subsequent ATS check establishes whether the employer has qualifying openings.
+
 If the directory is unavailable, unreadable or has no usable leads, `discovery.status` becomes `fallback`. The planner applies the budget to previously observed boards from the local snapshot, starting with the oldest fetches. Without a previous snapshot it can still refresh registry boards. A directory outage is reported separately from board failures. A zero budget sets the status to `disabled`.
 
 ## Which postings qualify
@@ -118,6 +122,7 @@ Read these report fields together when diagnosing coverage.
 - `entries_selected` includes all planned boards. `successful_source_count` includes empty and duplicate-only successes. Check `productive_source_count` for actual contributions.
 - `scanned`, `rejected`, `total_filtered_jobs` and `provider_summaries` describe successful boards before deduplication. Each successful board records its own `admitted` and final `verified` counts. `failed_sources` includes board identifiers and errors.
 - `verified_by_origin` splits verified jobs among `registry`, `directory` and fallback `previous` boards. A `previous` origin means the board was fetched again. `retained_jobs` counts postings carried forward without a fresh check.
+- `verified_data_internships` and `verified_data_companies` count newly verified, deduplicated postings and distinct employers whose **official ATS titles** match the focused data engineering or analytics rule. They cover all board origins, exclude retained jobs and can miss roles described only in the body.
 - `total_processed_jobs` equals `verified_jobs` plus `retained_jobs`. `by_provider` covers this total. `duplicates` tracks suppressed records. `new_jobs` and `removed_jobs` compare IDs against the previous local snapshot.
 - `ok` reports policy success. `violations` lists failed checks. `published` distinguishes an installed result from a preview.
 

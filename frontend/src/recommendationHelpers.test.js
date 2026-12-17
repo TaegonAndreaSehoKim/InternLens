@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  JOB_SORT_OPTIONS,
   actionLabel,
   actionValue,
   checkedAgeLabel,
@@ -74,6 +75,47 @@ describe("recommendationHelpers", () => {
     expect(sortJobs(sortableJobs, "checked").map((job) => job.job_id)).toEqual(["b", "c", "a"]);
     expect(sortJobs(sortableJobs, "score").map((job) => job.job_id)).toEqual(["b", "c", "a"]);
     expect(sortableJobs.map((job) => job.job_id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("shows one role per employer in each band before repeating employers in their original order", () => {
+    const rows = [
+      { job_id: "b1", company: "North Wind", priority_band: "B" },
+      { job_id: "a1", company: "North Wind", priority_band: "A" },
+      { job_id: "a2", company: "  NORTH   wind ", priority_band: "A" },
+      { job_id: "a3", company: "North Wind", priority_band: "A" },
+      { job_id: "a4", company: "Acme", priority_band: "A" },
+      { job_id: "a5", company: "Acme", priority_band: "A" },
+      { job_id: "b2", company: "Acme", priority_band: "B" },
+      { job_id: "b3", company: "North Wind", priority_band: "B" },
+      { job_id: "c1", company: "Other", priority_band: "C" }
+    ];
+    const original = structuredClone(rows);
+    const option = JOB_SORT_OPTIONS.find((item) => item.label === "More companies");
+    expect(sortJobs(rows, option.value).map((job) => job.job_id)).toEqual([
+      "a1", "a4", "a2", "a5", "a3", "b1", "b2", "b3", "c1"
+    ]);
+    expect(sortJobs(rows)).toEqual(original);
+    expect(rows).toEqual(original);
+  });
+
+  it("keeps blocked roles last and handles action-only, unknown and unassessed dashboard items", () => {
+    const rows = [
+      { job_id: "blocked1", company: "Alpha", eligibility_status: "blocked", priority_band: "A" },
+      { job_id: "tracked1", company: "Alpha" },
+      { job_id: "tracked2", company: "Alpha" },
+      { job_id: "missing1", company: "Unknown company" },
+      { job_id: "missing2", company: "Unknown company" },
+      { job_id: "missing3" },
+      { job_id: "tracked3", company: "Beta" },
+      { job_id: "skip", action_label: "Skip" },
+      { job_id: "later", action_label: "Apply Later" },
+      { job_id: "blocked2", blocking_issues: ["Requires PhD"] },
+      { job_id: "now", recommendation: "apply_now" }
+    ];
+    expect(sortJobs(rows, "companies").map((job) => job.job_id)).toEqual([
+      "now", "later", "skip", "tracked1", "missing1", "missing2", "missing3", "tracked3",
+      "tracked2", "blocked1", "blocked2"
+    ]);
   });
 
   it("prefers rounded reranked score when present", () => {

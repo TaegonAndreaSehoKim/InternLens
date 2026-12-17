@@ -83,7 +83,10 @@ const ROLE_OPTIONS = [
   "QA Engineering Intern",
   "Test Automation Intern",
   "Data Engineering Intern",
+  "Analytics Engineering Intern",
   "Hardware Engineering Intern",
+  "EDA Software Intern",
+  "Physical Design Intern",
   "Firmware Engineering Intern",
   "Embedded Systems Intern",
   "Mechanical Engineering Intern",
@@ -95,6 +98,8 @@ const ROLE_OPTIONS = [
   "Industrial Engineering Intern",
   "Systems Engineering Intern",
   "Machine Learning Engineer Intern",
+  "Machine Learning Research Intern",
+  "AI Engineer Intern",
   "Applied Scientist Intern",
   "AI Research Intern",
   "Research Scientist Intern",
@@ -138,6 +143,8 @@ const ROLE_OPTIONS = [
   "Customer Success Intern",
   "Customer Support Intern",
   "Finance Intern",
+  "Financial Analyst Intern",
+  "Investment Banking Intern",
   "Corporate Finance Intern",
   "FP&A Intern",
   "Accounting Intern",
@@ -189,6 +196,14 @@ const SKILL_GROUPS = [
     options: ["Machine Learning", "Deep Learning", "Generative AI", "Natural Language Processing", "Computer Vision", "Recommender Systems", "PyTorch", "TensorFlow", "Scikit-learn", "Pandas", "NumPy", "Statistics", "Experiment Design", "A/B Testing", "Data Visualization", "Data Cleaning", "ETL", "Feature Engineering"]
   },
   {
+    label: "Modeling / Learning",
+    options: ["Reinforcement Learning", "Generative Modeling", "Imitation Learning", "World Models", "Sequence Modeling", "Video Prediction", "Image Segmentation", "Model Evaluation", "Transformers", "Prompt Engineering", "LLM", "VLM"]
+  },
+  {
+    label: "Data Engineering",
+    options: ["SQLAlchemy", "SQLite", "MySQL", "dbt", "Data Modeling", "Data Validation", "Data Pipelines", "Data Analysis", "Regression Analysis", "Matplotlib"]
+  },
+  {
     label: "Web",
     options: ["React", "Vue", "Angular", "Svelte", "Next.js", "Node.js", "Express", "FastAPI", "Django", "Flask", "REST APIs", "GraphQL", "HTML", "CSS", "Web Accessibility", "Browser Performance"]
   },
@@ -205,16 +220,28 @@ const SKILL_GROUPS = [
     options: ["Network Security", "Application Security", "Cloud Security", "Threat Modeling", "Incident Response", "Penetration Testing", "Identity and Access Management", "Distributed Systems", "Operating Systems", "Embedded Systems"]
   },
   {
+    label: "Computer Science",
+    options: ["Data Structures", "Algorithms", "Software Design", "Spring Boot", "JUnit", "pytest"]
+  },
+  {
+    label: "Electronic Design",
+    options: ["EDA", "Cadence", "Virtuoso", "SKILL", "CAM 350", "PCB", "Tcl", "Verilog", "SystemVerilog", "VHDL", "FPGA", "RTL", "Physical Design"]
+  },
+  {
+    label: "Robotics / Engineering",
+    options: ["CUDA", "ROS", "ROS 2", "OpenCV", "SolidWorks", "CATIA", "Creo", "GD&T", "AutoCAD", "Finite Element Analysis", "ANSYS", "CNC Machining", "3D Printing", "Simulation"]
+  },
+  {
     label: "Analytics",
-    options: ["Excel", "Google Sheets", "Tableau", "Power BI", "Looker", "Google Analytics", "Amplitude", "Mixpanel", "Salesforce Analytics", "Dashboarding", "KPI Reporting", "Forecasting"]
+    options: ["Excel", "VBA", "Google Sheets", "Tableau", "Power BI", "Looker", "Google Analytics", "Amplitude", "Mixpanel", "Salesforce Analytics", "Dashboarding", "KPI Reporting", "Forecasting"]
   },
   {
     label: "Business",
-    options: ["Market Research", "Financial Modeling", "Operations", "Project Management", "Program Management", "CRM", "Salesforce", "HubSpot", "Business Strategy", "Competitive Analysis", "Pricing Analysis", "Go-to-Market", "Vendor Management", "Process Improvement"]
+    options: ["Market Research", "Financial Modeling", "Operations", "Project Management", "Program Management", "CRM", "Salesforce", "HubSpot", "Business Strategy", "Competitive Analysis", "Pricing Analysis", "Go-to-Market", "Vendor Management", "Process Improvement", "PowerPoint"]
   },
   {
     label: "Finance / Accounting",
-    options: ["Accounting", "Corporate Finance", "FP&A", "Valuation", "Investment Research", "Portfolio Analysis", "Risk Management", "Audit", "Tax", "Actuarial Analysis", "Econometrics"]
+    options: ["Accounting", "Corporate Finance", "FP&A", "Valuation", "Investment Research", "Portfolio Analysis", "Risk Management", "Audit", "Tax", "Actuarial Analysis", "Econometrics", "Financial Reporting", "Financial Analysis", "GAAP", "Bloomberg Terminal", "Variance Analysis", "Discounted Cash Flow Analysis"]
   },
   {
     label: "Design / Research",
@@ -222,7 +249,7 @@ const SKILL_GROUPS = [
   },
   {
     label: "Marketing / Sales",
-    options: ["SEO", "SEM", "Lifecycle Marketing", "Email Marketing", "Content Strategy", "Copywriting", "Brand Strategy", "Social Media Strategy", "Demand Generation", "Sales Prospecting", "Account Management", "Customer Success"]
+    options: ["SEO", "SEM", "Lifecycle Marketing", "Email Marketing", "Content Strategy", "Copywriting", "Brand Strategy", "Social Media Strategy", "Demand Generation", "Sales Prospecting", "Account Management", "Customer Success", "Social Media Marketing", "Paid Search", "Google Ads", "Canva", "Instagram"]
   },
   {
     label: "Healthcare / Science",
@@ -243,6 +270,11 @@ const SKILL_GROUPS = [
 ];
 
 const SKILL_OPTIONS = SKILL_GROUPS.flatMap((group) => group.options);
+
+const COUNTRY_OPTIONS = [
+  "United States", "Canada", "United Kingdom", "Germany", "France", "Netherlands", "Mexico",
+  "India", "Australia", "South Korea", "Singapore", "Japan", "Ireland", "Switzerland", "Spain", "Brazil"
+];
 
 const LOCATION_OPTIONS = [
   "Hybrid",
@@ -375,4 +407,4 @@ const INDUSTRY_OPTIONS = [
   "Higher Education"
 ];
 
-export { DEGREE_OPTIONS, MAJOR_OPTIONS, ROLE_OPTIONS, SKILL_OPTIONS, LOCATION_OPTIONS, INDUSTRY_OPTIONS };
+export { DEGREE_OPTIONS, MAJOR_OPTIONS, ROLE_OPTIONS, SKILL_OPTIONS, LOCATION_OPTIONS, INDUSTRY_OPTIONS, COUNTRY_OPTIONS };

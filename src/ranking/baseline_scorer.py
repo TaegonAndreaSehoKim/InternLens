@@ -1,12 +1,24 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from functools import lru_cache
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.preprocessing.internship_signals import INTERNSHIP_LABEL, INTERNSHIP_OFFER
-from src.preprocessing.job_requirements import is_phd_degree, requires_phd, sponsorship_is_unavailable
-from src.ranking.signals import canonical_skill, extract_skills, normalize_words, role_tokens
+from src.preprocessing.job_requirements import is_phd_degree, requires_phd, separate_preferences, sponsorship_is_unavailable
+from src.ranking.eligibility import application_deadline, assess_eligibility
+from src.ranking.evidence import (
+    Interests, Skills, duties_text, experience_match, industry_match, interests, job_skills,
+)
+from src.ranking.location import location_status
+from src.ranking.priority import REVIEW_CEILING, priority
+from src.ranking.role_catalog import CATALOG_VERSION
+from src.ranking.role_match import match_roles
+from src.ranking.semantics import DIRECT_ROLE_THRESHOLD, align
+from src.ranking.signals import extract_skills, extract_skills_v4
+from src.ranking.signals import canonical_skill, normalize_words
 
 WEAK_TECHNICAL_TITLE_KEYWORDS = [
     "infrastructure",
@@ -124,19 +136,9 @@ BUSINESS_ROLE_KEYWORDS = BUSINESS_PROFILE_KEYWORDS + NON_CORE_BUSINESS_INTERNSHI
 TECHNICAL_ROLE_KEYWORDS = [
     "engineer", "engineering", "developer", "scientist", "machine learning", "ml", "data science",
 ]
-GENERIC_ROLE_WORDS = {"engineer", "scientist", "analyst", "manager"}
-WORK_MODES = {
-    "remote": "remote",
-    "hybrid": "hybrid",
-    "onsite": "onsite",
-    "on-site": "onsite",
-    "on site": "onsite",
-    "in-office": "onsite",
-    "in office": "onsite",
-}
-
 MAJOR_MATCH_KEYWORDS = {
-    "computer science": ["computer science", "software", "developer", "backend", "frontend", "full stack", "systems", "python", "java", "javascript"],
+    "computer science": ["computer science", "software", "developer", "backend", "frontend", "full stack",
+                         "computer systems", "data science", "machine learning", "data engineer", "data analytics"],
     "software engineering": ["software", "developer", "backend", "frontend", "full stack", "testing", "devops"],
     "computer engineering": ["embedded", "firmware", "hardware", "systems", "electrical", "software", "robotics"],
     "data science": ["data", "analytics", "machine learning", "statistics", "experiment", "sql", "python", "model"],
@@ -217,7 +219,6 @@ def _profile_supports_non_core_business(profile: Dict[str, Any]) -> bool:
     profile_context = normalize_words(" ".join([
         *_profile_majors(profile),
         *profile.get("preferred_roles", []),
-        *profile.get("target_industries", []),
     ]))
     return _contains_keyword(profile_context, BUSINESS_PROFILE_KEYWORDS)
 
@@ -300,69 +301,6 @@ ACTION_PRIORITY = {
     "Skip": 2,
 }
 
-# Skill signals are not equal. A required qualification should count more than
-# a broad description mention, and repeated signals should keep the strongest
-# priority instead of double-counting noisy text.
-SKILL_SIGNAL_WEIGHTS = {
-    "required": 1.00,
-    "title": 0.70,
-    "preferred": 0.55,
-    "description": 0.35,
-}
-
-
-def _safe_ratio(numerator: float, denominator: float) -> float:
-    """Avoid division-by-zero when overlap sets are empty."""
-    if denominator == 0:
-        return 0.0
-    return numerator / denominator
-
-
-def _add_skill_weights(
-    skill_weights: Dict[str, float],
-    skills: Set[str],
-    source: str,
-) -> None:
-    weight = SKILL_SIGNAL_WEIGHTS[source]
-    for skill in skills:
-        skill_weights[skill] = max(skill_weights.get(skill, 0.0), weight)
-
-
-def _score_weighted_skill_match(
-    candidate_skills: Set[str],
-    skill_weights: Dict[str, float],
-) -> Tuple[float, List[str]]:
-    if not skill_weights:
-        return 0.0, []
-
-    matched_skills = candidate_skills & set(skill_weights)
-    total_weight = sum(skill_weights.values())
-    matched_weight = sum(skill_weights[skill] for skill in matched_skills)
-    score = _safe_ratio(matched_weight, total_weight)
-    ordered_matches = sorted(
-        matched_skills,
-        key=lambda skill: (-skill_weights[skill], skill),
-    )
-
-    return min(1.0, score), ordered_matches
-
-
-def _compute_qualification_coverage(
-    candidate: Set[str],
-    required: Set[str],
-    preferred: Set[str],
-) -> float:
-    """Measure structured skills separately, with neutral coverage for sparse postings."""
-    if not required and not preferred:
-        return 0.50
-
-    required_score = _safe_ratio(len(candidate & required), len(required))
-    preferred_score = _safe_ratio(len(candidate & preferred), len(preferred))
-    if required and preferred:
-        return required_score * 0.80 + preferred_score * 0.20
-    return required_score if required else preferred_score
-
-
 def _has_pattern_match(text: str, patterns: List[str]) -> bool:
     """Return True when any regex pattern matches the given text."""
     lowered = text.lower()
@@ -412,120 +350,6 @@ def _looks_like_senior_role(job: Dict[str, Any]) -> bool:
 
     return _has_pattern_match(job["title"], SENIORITY_TITLE_PATTERNS)
 
-
-def _compute_internship_signal_bonus(job: Dict[str, Any]) -> float:
-    """
-    Score whether a posting identifies itself as an internship.
-
-    This helps real internship postings surface above generic non-intern roles
-    that happen to share location or title overlap.
-    """
-    if _has_explicit_internship_signal(job):
-        return 1.0
-
-    if _has_description_internship_signal(job):
-        return 0.33
-
-    return 0.0
-
-
-def _compute_skill_match(
-    profile: Dict[str, Any], job: Dict[str, Any],
-) -> Tuple[float, float, List[str], List[str]]:
-    """Extract evidence once for the score, qualification coverage, and gaps."""
-    candidate = {canonical_skill(skill) for skill in profile["skill_set"]}
-    required = extract_skills(job["min_qualifications"])
-    preferred = extract_skills(job["preferred_qualifications"])
-    coverage = _compute_qualification_coverage(candidate, required, preferred)
-
-    weights: Dict[str, float] = {}
-    if required or preferred:
-        _add_skill_weights(weights, required, "required")
-        _add_skill_weights(weights, preferred, "preferred")
-        gap_candidates = required | preferred
-    elif _title_supports_fallback_skill_matching(job["title"]):
-        # Description-only mentions are too weak to report as missing skills.
-        gap_candidates = extract_skills(job["title"])
-        _add_skill_weights(weights, gap_candidates, "title")
-        _add_skill_weights(weights, extract_skills(job["description"]), "description")
-    else:
-        return 0.0, coverage, [], []
-
-    score, matches = _score_weighted_skill_match(candidate, weights)
-    gaps = sorted(gap_candidates - candidate, key=lambda skill: (-weights[skill], skill))
-    return score, coverage, matches, gaps[:4]
-
-
-def _compute_role_match(profile: Dict[str, Any], job: Dict[str, Any]) -> Tuple[float, List[str], Optional[str]]:
-    """
-    Compare the job title to each preferred role and keep the best match.
-
-    We return the best preferred role string so explanation text can use the
-    full role instead of a single token like "applied" or "machine".
-    If no preferred roles are provided, treat title fit as neutral so the
-    candidate can search across all internship roles without a title penalty.
-    """
-    title_tokens = role_tokens(job["title"])
-
-    preferred_roles = [
-        str(role)
-        for role in profile.get("preferred_roles", [])
-        if str(role).strip()
-    ]
-
-    if not preferred_roles:
-        return 1.0, [], None
-
-    best_score = 0.0
-    best_overlap_tokens: List[str] = []
-    best_preferred_role: Optional[str] = None
-
-    for preferred_role in preferred_roles:
-        preferred_tokens = role_tokens(preferred_role)
-        overlap = title_tokens & preferred_tokens
-        # A shared generic job title is not evidence of the requested specialty.
-        if overlap != preferred_tokens and overlap <= GENERIC_ROLE_WORDS:
-            continue
-        score = _safe_ratio(len(overlap), len(preferred_tokens))
-
-        if score > best_score:
-            best_score = score
-            best_overlap_tokens = sorted(overlap)
-            best_preferred_role = preferred_role
-
-    return best_score, best_overlap_tokens, best_preferred_role
-
-
-def _compute_location_match(profile: Dict[str, Any], job: Dict[str, Any]) -> float:
-    """
-    Check whether the job location matches one of the candidate's preferences.
-
-    Match work arrangements against the structured status, and geographic
-    targets against whole words in the posting location.
-    """
-    job_location = job["location"].lower().strip()
-    remote_status = job.get("remote_status", "").lower().strip()
-    preferred_locations = [
-        str(location).lower().strip()
-        for location in profile.get("preferred_locations", [])
-        if str(location).strip()
-    ]
-
-    if not preferred_locations:
-        return 1.0
-
-    status = WORK_MODES.get(remote_status) or WORK_MODES.get(job_location)
-    location_words = normalize_words(job_location)
-    for preferred in preferred_locations:
-        if preferred in WORK_MODES:
-            if WORK_MODES[preferred] == status:
-                return 1.0
-        elif normalize_words(preferred) in location_words:
-            return 1.0
-
-    return 0.0
-
-
 def _profile_majors(profile: Dict[str, Any]) -> List[str]:
     majors = profile.get("majors", [])
     if isinstance(majors, list):
@@ -567,7 +391,7 @@ def _compute_major_match(profile: Dict[str, Any], job: Dict[str, Any]) -> Tuple[
 
     # Major is an important directional signal, but it should not overpower
     # explicit skills and preferred-role alignment.
-    return min(1.0, 0.35 + (0.13 * len(matches))), matches
+    return (1.0 if _contains_keyword(primary, majors) else min(0.85, 0.35 + 0.13 * len(matches))), matches
 
 
 def _parse_datetime(value: str) -> Optional[datetime]:
@@ -617,225 +441,228 @@ def _compute_freshness_score(job: Dict[str, Any], *, now: datetime | None = None
     return 0.0
 
 
-def _extract_grad_year(grad_date: str) -> Optional[int]:
-    """Extract a four-digit graduation year from strings like '2027-12'."""
-    match = re.search(r"(20\d{2})", grad_date)
-    if match:
-        return int(match.group(1))
-    return None
+
+# Job match is independent of internship status, posting age, work location
+# and prior actions. Only these six components can contribute to it.
+FIT_WEIGHTS = {
+    "role_score": 30,
+    "required_skill_score": 25,
+    "experience_score": 20,
+    "preferred_skill_score": 10,
+    "major_score": 10,
+    "industry_score": 5,
+}
 
 
-def _check_blocking_constraints(profile: Dict[str, Any], job: Dict[str, Any]) -> List[str]:
-    """
-    Detect hard constraints that should override a strong fit score.
+def _fit(values: dict[str, float | None]) -> tuple[float, float]:
+    """Shrink unknown dimensions toward the midpoint without reallocating their weight."""
+    observed = sum(w for k, w in FIT_WEIGHTS.items() if values[k] is not None)
+    if not observed:
+        return 0.0, 0.0
+    points = sum(w * values[k] for k, w in FIT_WEIGHTS.items() if values[k] is not None)
+    return round(points + (100 - observed) * 0.5, 2), observed / 100
 
-    The key design choice is to keep blockers separate from fit scoring.
-    A job can still be relevant on paper while being unrealistic to apply to.
-    """
-    blockers: List[str] = []
 
-    combined_text = " ".join(
-        [
-            job["title"],
-            job["description"],
-            job["min_qualifications"],
-            job["preferred_qualifications"],
-            job["employment_type"],
-        ]
-    ).lower()
+def _confidence(coverage: float, required: int, role: float | None, experience: list) -> str:
+    # Strength of the evidence is distinct from how well a candidate fits it.
+    if coverage >= .60 and required >= 2:
+        return "high"
+    if required >= 2 or (required and role is not None) or (coverage >= .45 and experience):
+        return "medium"
+    return "low"
 
-    degree_level = profile["degree_level"].lower()
-    grad_year = _extract_grad_year(profile["grad_date"])
 
-    if profile["sponsorship_need"] and sponsorship_is_unavailable(job):
+@dataclass(frozen=True)
+class PostingEvidence:
+    skills: Skills
+    duties: str
+    requires_phd: bool
+    no_sponsorship: bool
+
+
+@lru_cache(maxsize=1536)
+def _posting_evidence(title: str, description: str, minimum: str, preferred: str, sponsorship: str) -> PostingEvidence:
+    """Reuse only public text. Edits invalidate the entry even if the posting ID stays the same."""
+    job = {"title": title, "description": description, "min_qualifications": minimum,
+           "preferred_qualifications": preferred, "sponsorship_info": sponsorship}
+    skills = job_skills(job, allow_fallback=_title_supports_fallback_skill_matching(title), extract=extract_skills_v4)
+    # A Juris Doctorate is a JD. Preserve any separately stated PhD requirement.
+    degree_text = {k: re.sub(r"\bjuris doctorate\b", "JD", v, flags=re.I)
+                   for k, v in job.items() if k != "sponsorship_info"}
+    return PostingEvidence(skills, duties_text(job, v4=True), requires_phd(degree_text), sponsorship_is_unavailable(job))
+
+
+def _constraints(profile: dict, job: dict, now: datetime, internship: float, deadline: datetime | None,
+                 posting: PostingEvidence | None = None):
+    unavailable = posting.no_sponsorship if posting else (
+        bool(profile.get("sponsorship_need")) and sponsorship_is_unavailable(job)
+    )
+    blockers = []
+    if unavailable and profile.get("sponsorship_need"):
         blockers.append("Sponsorship is not available for this role")
-
-    # Require explicit or strong internship evidence instead of a loose substring check.
-    if not _has_any_internship_signal(job):
+    if not internship:
         blockers.append("This role does not appear to be an internship")
-
     if _looks_like_senior_role(job):
         blockers.append("This role appears to be a senior-level position")
-
-    if requires_phd(job) and not is_phd_degree(degree_level):
+    v4 = profile.get("ranking_version") == "v4"
+    missing_degree = v4 and profile.get("degree_level", "") in ("", "other")
+    phd = posting.requires_phd if posting else requires_phd(job)
+    if phd and not missing_degree and not is_phd_degree(profile.get("degree_level", "")):
         blockers.append("This role appears to require a PhD")
-
-    if grad_year is not None:
-        year_matches = re.findall(r"20\d{2}", combined_text)
-        mentioned_years = {int(year) for year in year_matches}
-
-        if mentioned_years:
-            close_year_match = (
-                grad_year in mentioned_years
-                or (grad_year - 1) in mentioned_years
-                or (grad_year + 1) in mentioned_years
-            )
-            mentions_graduation = any(
-                keyword in combined_text
-                for keyword in ["graduate", "graduation", "graduating", "expected to graduate"]
-            )
-            if mentions_graduation and not close_year_match:
-                blockers.append("Graduation timing may not match this role")
-
-    return blockers
+    extra, verification = assess_eligibility(
+        profile, job, now=now, deadline=deadline, sponsorship_unavailable=unavailable,
+    )
+    if missing_degree and phd:
+        verification.append("Confirm eligibility for the PhD requirement")
+    return blockers + extra, verification
 
 
-def _generate_reasons(
-    skill_score: float,
-    qualification_coverage_score: float,
-    role_score: float,
-    best_preferred_role: Optional[str],
-    location_score: float,
-    has_location_preferences: bool,
-    major_score: float,
-    major_matches: List[str],
-    freshness_score: float,
-    internship_bonus: float,
-    matched_skills: List[str],
-    blockers: List[str],
-) -> List[str]:
-    """
-    Build short, product-style explanation text for the recommendation output.
-    """
-    reasons: List[str] = []
+def _score(profile: dict, target: Interests, job: dict, now: datetime) -> dict:
+    job = separate_preferences(job)
+    v4 = profile.get("ranking_version") == "v4"
+    extract = extract_skills_v4 if v4 else extract_skills
+    posting = _posting_evidence(job["title"], job["description"], job["min_qualifications"],
+                                job["preferred_qualifications"], job.get("sponsorship_info") or "") if v4 else None
+    evidence = posting.skills if posting else job_skills(
+        job, allow_fallback=_title_supports_fallback_skill_matching(job["title"]), extract=extract,
+    )
+    matches = evidence.matches(target.skills)
+    required_matches = sorted(evidence.required & target.skills)
+    preferred_matches = sorted(evidence.preferred & target.skills)
+    required_gaps = sorted(evidence.mandatory - target.skills)
+    preferred_gaps = sorted(evidence.preferred - target.skills)
+    gaps = required_gaps + preferred_gaps + sorted((evidence.fallback & evidence.title) - target.skills)
 
-    if skill_score >= 0.15 and matched_skills:
-        reasons.append(f"Matched on key skills: {', '.join(matched_skills[:4])}")
+    duties = ""
+    if target.roles or target.projects:
+        duties = posting.duties if posting else duties_text(job)
+    satisfied = evidence.satisfied(target.skills)
+    shared = satisfied if evidence.required else len(evidence.fallback & target.skills)
+    args = target.roles, job["title"], duties, job["min_qualifications"], shared
+    work = match_roles(*args) if v4 else None
+    alignment = work.alignment if work else align(*args)
+    role, role_reason = alignment.score, alignment.reason
+    project_evidence = experience_match(target, alignment, evidence, duties, extract=extract)
+    # Missing experience is neutral. Evidence above this floor is earned by
+    # the strongest coherent project, independent of resume length.
+    experience = .5 + .5 * project_evidence[0]["strength"] if project_evidence else None
+    projects = list(dict.fromkeys(s for item in project_evidence for s in item["skills"]))
+    industry, sector = industry_match(target, job)
+    major, major_matches = _compute_major_match(profile, job)
+    required = satisfied / evidence.requirement_count if evidence.requirement_count else None
+    preferred = len(preferred_matches) / len(evidence.preferred) if evidence.preferred else None
+    values = {
+        "role_score": role, "required_skill_score": required, "experience_score": experience,
+        "preferred_skill_score": preferred,
+        "major_score": major if any(m != "other" for m in _profile_majors(profile)) else None,
+        "industry_score": industry,
+    }
+    match, coverage = _fit(values)
+    confidence = _confidence(coverage, evidence.requirement_count, role, project_evidence)
+    location = location_status(profile, job)
+    freshness = _compute_freshness_score(job, now=now)
+    internship = 1.0 if _has_explicit_internship_signal(job) else 0.33 if _has_description_internship_signal(job) else 0.0
+    deadline = application_deadline(job)
+    blockers, verification = _constraints(profile, job, now, internship, deadline, posting)
+    status = "blocked" if blockers else "needs_verification" if verification else "eligible"
 
-    if qualification_coverage_score >= 0.67:
-        reasons.append("Covers core qualification signals")
-
-    if role_score >= 0.34 and best_preferred_role:
-        reasons.append(f"Title aligns with preferred role: {best_preferred_role}")
-
-    if major_score >= 0.35 and major_matches:
+    outside = alignment.mismatch or (not work and role != 1 and not alignment.supported_analysis and (
+        _looks_like_non_core_business_internship(job, profile) or _is_unrelated_technical_role(profile, job)
+    ))
+    # A stated role needs independent support. Generic transferable skills
+    # alone cannot turn a marketing position into a finance recommendation.
+    supporting_project = bool(project_evidence and project_evidence[0]["strength"] >= .4)
+    field_match = bool(role or major_matches or supporting_project)
+    relevant = not outside and (field_match or (role is None and bool(matches)))
+    # Adjacent roles and duty-only evidence can surface for review, but
+    # transferable tools alone should not grant immediate priority.
+    role_supported = (role is not None and role >= 0.75) or (
+        role is None and bool(major_matches or supporting_project) and satisfied >= 2
+    )
+    strong = role_supported and required is not None and required >= 0.60 and (
+        satisfied >= 2 or supporting_project or (role == 1 and bool(major_matches))
+    )
+    if work:
+        # Apply role boundaries before priority, including for transferable
+        # skills and broad exploratory searches. Feedback respects the ceiling.
+        outside = work.relation in {"unrelated", "uncertain"}
+        relevant = not outside and (work.relation != "adjacent" or profile.get("include_adjacent", False))
+        strong = bool(strong and work.relation == "direct"
+                      and satisfied == evidence.requirement_count)
+    decision = priority(
+        match, location=location, freshness=freshness, deadline=deadline, now=now,
+        verification=verification, confidence=confidence, blocked=bool(blockers),
+        relevant=relevant, strong_evidence=strong, require_verified=v4,
+    )
+    reasons = []
+    if work and work.relation == "explore":
+        reasons.append("Exploring all roles until you select a target")
+    elif outside and not (work and role_reason):
+        reasons.append("Role is outside the profile's target fields")
+    elif not relevant and not outside:
+        reasons.append("Limited evidence of a match to your target work")
+    if role_reason:
+        reasons.append(role_reason)
+    if required_matches:
+        reasons.append(f"Matched on key skills in required qualifications: {', '.join(required_matches[:4])}")
+    elif evidence.fallback and matches:
+        reasons.append(f"Matched on key skills in the title or description: {', '.join(matches[:4])}")
+    if projects:
+        reasons.append(f"Related project experience: {', '.join(projects[:4])}")
+    elif project_evidence:
+        reasons.append("Project work aligns with the responsibilities in this posting")
+    for group in evidence.alternatives:
+        if not group & target.skills:
+            reasons.append(f"Check one required alternative: {' or '.join(sorted(group))}")
+    if major_matches:
         reasons.append(f"Major aligns with posting signals: {', '.join(major_matches[:3])}")
-
-    if internship_bonus > 0:
+    if preferred_matches:
+        reasons.append(f"Preferred skills matched: {', '.join(preferred_matches[:4])}")
+    if sector:
+        reasons.append(f"Industry signal: {sector}")
+    if location == "matched":
+        reasons.append("Location matches a preferred target")
+    if internship == 1:
         reasons.append("Posting explicitly identifies this as an internship")
 
-    if has_location_preferences and location_score >= 1.0:
-        reasons.append("Location matches a preferred target")
-
-    if freshness_score >= 0.85:
-        reasons.append("Recently posted role")
-
-    if blockers:
-        reasons.append("Blocked by eligibility constraints in the posting")
-
-    if not reasons:
-        reasons.append("Limited match signals beyond the current baseline heuristics")
-
-    return reasons[:3]
-
-
-def score_job(profile: Dict[str, Any], job: Dict[str, Any], *, now: datetime | None = None) -> Dict[str, Any]:
-    """
-    Score one job, derive a recommendation label, and attach explanations.
-    """
-    skill_score, qualification_coverage_score, matched_skills, skill_gaps = _compute_skill_match(profile, job)
-    role_score, _, best_preferred_role = _compute_role_match(profile, job)
-    has_role_preferences = any(
-        str(role).strip() for role in profile.get("preferred_roles", [])
+    skill, qualification = evidence.coverage(target.skills)
+    components = {k: round(v, 4) for k, v in values.items() if v is not None}
+    # Legacy diagnostics remain available to existing clients. The fit
+    # formula never uses these a second time.
+    components.update(
+        skill_score=round(skill, 4), qualification_coverage_score=round(qualification, 4),
+        freshness_score=freshness, internship_bonus=internship,
+        location_score=float(location == "matched"),
     )
-    location_score = _compute_location_match(profile, job)
-    has_location_preferences = any(
-        str(location).strip() for location in profile.get("preferred_locations", [])
-    )
-    major_score, major_matches = _compute_major_match(profile, job)
-    freshness_score = _compute_freshness_score(job, now=now)
-    internship_bonus = _compute_internship_signal_bonus(job)
-    blockers = _check_blocking_constraints(profile, job)
-
-    # Fit score is intentionally separated from blockers.
-    raw_score = (
-        (skill_score * 0.35)
-        + (qualification_coverage_score * 0.17)
-        + (role_score * 0.18)
-        + (major_score * 0.12)
-        + (location_score * 0.08)
-        + (freshness_score * 0.04)
-        + (internship_bonus * 0.06)
-    )
-
-    bounded_score = max(0.0, min(1.0, raw_score))
-    final_score = round(bounded_score * 100, 2)
-
-    has_explicit_internship = _has_explicit_internship_signal(job)
-    direct_role_match = has_role_preferences and role_score == 1.0
-    outside_target = not direct_role_match and (
-        _looks_like_non_core_business_internship(job, profile) or _is_unrelated_technical_role(profile, job)
-    )
-    has_relevance_signal = (
-        bool(matched_skills)
-        or (has_role_preferences and role_score >= 0.20)
-        or (bool(major_matches) and major_score >= 0.35)
-    )
-
-    if blockers or outside_target:
-        action_label = "Skip"
-    elif final_score >= 70 and has_relevance_signal:
-        action_label = "Apply Now"
-    elif final_score >= 45 and has_relevance_signal:
-        action_label = "Apply Later"
-    elif has_explicit_internship and has_relevance_signal:
-        # A clear internship can still be Apply Later even when the baseline
-        # score is modest, but only if we see some role or skill relevance.
-        action_label = "Apply Later"
-    else:
-        action_label = "Skip"
-
-    reasons = _generate_reasons(
-        skill_score=skill_score,
-        qualification_coverage_score=qualification_coverage_score,
-        role_score=role_score,
-        best_preferred_role=best_preferred_role,
-        location_score=location_score,
-        has_location_preferences=has_location_preferences,
-        major_score=major_score,
-        major_matches=major_matches,
-        freshness_score=freshness_score,
-        internship_bonus=internship_bonus,
-        matched_skills=matched_skills,
-        blockers=blockers,
-    )
-
-    if outside_target and not blockers:
-        reasons = ["Role is outside the profile's target fields", *reasons[:2]]
-
+    metadata = {k: job.get(k) for k in (
+        "job_id", "company", "title", "location", "source", "source_site", "source_job_id",
+        "source_url", "application_url", "remote_status", "team", "employment_type",
+        "posting_date", "fetched_at", "expires_at", "freshness_days",
+    )}
     return {
-        "job_id": job["job_id"],
-        "company": job["company"],
-        "title": job["title"],
-        "location": job["location"],
-        "source": job.get("source"),
-        "source_site": job.get("source_site"),
-        "source_job_id": job.get("source_job_id"),
-        "source_url": job.get("source_url"),
-        "application_url": job.get("application_url"),
-        "remote_status": job.get("remote_status"),
-        "team": job.get("team"),
-        "employment_type": job.get("employment_type"),
-        "posting_date": job.get("posting_date"),
-        "fetched_at": job.get("fetched_at"),
-        "expires_at": job.get("expires_at"),
-        "freshness_days": job.get("freshness_days"),
-        "score": final_score,
-        "action_label": action_label,
-        "matched_skills": matched_skills,
-        "skill_gaps": skill_gaps,
-        "reasons": reasons,
-        "blocking_issues": blockers,
-        "component_scores": {
-            "skill_score": round(skill_score, 4),
-            "qualification_coverage_score": round(qualification_coverage_score, 4),
-            "role_score": round(role_score, 4),
-            "major_score": round(major_score, 4),
-            "location_score": round(location_score, 4),
-            "freshness_score": round(freshness_score, 4),
-            "internship_bonus": round(internship_bonus, 4),
-        },
+        **metadata, **decision, "scoring_version": "v4" if v4 else "v3", "score": match,
+        **({"role_relation": work.relation, "matched_role": work.matched_role,
+            "role_id": work.role_id, "catalog_version": CATALOG_VERSION} if work else {}),
+        "role_family": alignment.family, "semantic_similarity": alignment.similarity,
+        "project_evidence": project_evidence,
+        "required_skill_groups": [sorted(group) for group in evidence.alternatives],
+        "confidence": confidence, "evidence_coverage": coverage,
+        "eligibility_status": status, "verification_issues": verification, "blocking_issues": blockers,
+        "matched_skills": matches, "skill_gaps": gaps[:4],
+        "required_matches": required_matches, "required_gaps": required_gaps,
+        "preferred_matches": preferred_matches, "preferred_gaps": preferred_gaps,
+        "experience_matches": projects, "location_status": location,
+        "component_scores": components, "reasons": reasons,
     }
+
+
+def _utc(now: datetime | None) -> datetime:
+    now = now or datetime.now(timezone.utc)
+    return now.astimezone(timezone.utc) if now.tzinfo else now.replace(tzinfo=timezone.utc)
+
+
+def score_job(profile: dict, job: dict, *, now: datetime | None = None) -> dict:
+    return _score(profile, interests(profile), job, _utc(now))
 
 
 def _blocking_sort_bucket(job: Dict[str, Any]) -> int:
@@ -873,33 +700,27 @@ def _blocking_sort_bucket(job: Dict[str, Any]) -> int:
     return 4
 
 
-def ranking_sort_key(job: Dict[str, Any]) -> tuple[int, int, int, float, float, float, str]:
-    """
-    Sort by recommendation priority, then blocker bucket, then blocker count,
-    then internship signal strength, then score.
 
-    This keeps:
-    - blocker-free internships first
-    - internship-like but blocked-by-PhD roles next
-    - obvious non-intern or senior roles lower
-    """
+def ranking_sort_key(job: dict) -> tuple:
     scores = job.get("component_scores", {})
-    internship_bonus = float(scores.get("internship_bonus", 0.0))
-    freshness_score = float(scores.get("freshness_score", 0.0))
-
+    priority_score = job.get("priority_score")
+    direct_role = scores.get("role_score", 0) >= DIRECT_ROLE_THRESHOLD
     return (
         ACTION_PRIORITY.get(job["action_label"], 99),
+        int(job.get("role_relation") == "adjacent"),
         _blocking_sort_bucket(job),
         len(job["blocking_issues"]),
-        -internship_bonus,
-        -job.get("reranked_score", job["score"]),
-        -freshness_score,
-        job["title"],
+        # Historical rows have neither a priority nor a version.
+        -scores.get("internship_bonus", 0) if priority_score is None else 0,
+        -priority_score if priority_score is not None else -job.get("reranked_score", job["score"]),
+        # Capped review items tie at 69 even when one matches a specific
+        # career goal and the other only shares tools. Keep direct work first.
+        0 if priority_score == REVIEW_CEILING and direct_role else 1,
+        -job["score"], -scores.get("freshness_score", 0),
+        job["title"], job.get("job_id", ""),
     )
 
 
-def rank_jobs(profile: Dict[str, Any], jobs: List[Dict[str, Any]], *, now: datetime | None = None) -> List[Dict[str, Any]]:
-    """Score all jobs and return them in final recommendation order."""
-    evaluation_time = now or datetime.now(timezone.utc)
-    scored_jobs = [score_job(profile, job, now=evaluation_time) for job in jobs]
-    return sorted(scored_jobs, key=ranking_sort_key)
+def rank_jobs(profile: dict, jobs: list[dict], *, now: datetime | None = None) -> list[dict]:
+    evaluation_time, target = _utc(now), interests(profile)
+    return sorted((_score(profile, target, job, evaluation_time) for job in jobs), key=ranking_sort_key)

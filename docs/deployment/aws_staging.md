@@ -43,11 +43,14 @@ INTERNLENS_DB_PATH=data/app/internlens.db
 AMPLIFY_MONOREPO_APP_ROOT=frontend
 VITE_API_BASE_URL=https://d187u93cen5bw8.cloudfront.net
 VITE_AUTH_MODE=cognito
+VITE_RANKING_V4=false
 VITE_COGNITO_USER_POOL_ID=<same-user-pool-id>
 VITE_COGNITO_APP_CLIENT_ID=<same-public-app-client-id>
 ```
 
 Configure these values before the frontend build. Rebuild after changing them. Keep `VITE_SAMPLE_MODE` and `VITE_LIVE_MODE` unset in staging. They belong to the local demo launcher. Only put public configuration in `VITE_*` variables.
+
+Leave `VITE_RANKING_V4` unset or false to start new profiles on V3. This controls the initial form only. The V4 switch remains available, and a saved V4 profile stays on V4. The [comparison](../architecture/ranking_evaluation.md#v4-comparison) explains why the default has not changed.
 
 The in-app email/password flow uses a public Cognito client with SRP and self-service sign-up. The frontend requests an access token for the current user and retries a `401` once with a forced refresh. The [API verifier](../../src/api/auth.py) checks the issuer, token type, app client and subject. Both layers default to `dev` if the auth mode is absent. In that mode a stored-profile request without credentials can use `X-InternLens-User-Id` or the shared `local_user`. A request carrying an Authorization header to a protected route in dev mode returns `409`. Keep the browser and API modes in sync.
 
@@ -151,6 +154,10 @@ Point `$api` at the intended CloudFront distribution. The example uses the recor
 $api = "https://d187u93cen5bw8.cloudfront.net"
 Invoke-RestMethod -Uri "$api/health"
 Invoke-RestMethod -Uri "$api/ready"
+$catalog = Invoke-RestMethod -Uri "$api/catalog"
+$catalog.version
+$catalog.roles.Count
+$catalog.skills.Count
 .\.venv\Scripts\python.exe scripts\smoke_deployment.py --base-url $api --top-k 10 --expect-auth-required --output-file outputs\deployment_smoke_staging_auth.json
 ```
 
@@ -158,6 +165,7 @@ Invoke-RestMethod -Uri "$api/ready"
 | --- | --- |
 | `GET /health` | HTTP 200 indicates API liveness. |
 | `GET /ready` | HTTP 200 with active jobs. Check the active and total counts, `latest_fetched_at` and `latest_expires_at`. HTTP 503 indicates unavailable corpus data. For 404, check the deployed revision and route forwarding. |
+| `GET /catalog` | HTTP 200. The V4 preview ships catalog 4.0 with 124 roles and 370 skills. A 404 can indicate an older backend or a routing issue. |
 | Anonymous `POST /profiles` | The smoke script accepts 401 or 403. The API normally returns 401 when the bearer token is missing in Cognito mode. |
 | `GET /openapi.json` | The smoke script checks the recommendation `top_k` maximum of 1000. |
 | Public `POST /recommend` | The script sends an inline test profile and requires at least one result. See `summary.public_recommend_returned_jobs` in the report. |
@@ -167,6 +175,12 @@ Invoke-RestMethod -Uri "$api/ready"
 For a signed-in test, use a designated test account. Supplying `--bearer-token` switches the script to the stored-profile path. It creates or loads `smoke_deploy_user` unless `--profile-id` overrides it, saves a recommendation run, and retrieves the profile dashboard. This writes test data. Report files contain response bodies. Keep reports and tokens out of version control and shared logs.
 
 Open the Amplify site to check CORS, sign-in, the active workspace, recommendation results and a job detail. A passing CLI check does not exercise these browser interactions. For a `409` on an authenticated profile request, check whether the API still uses dev mode. For a `422` inspect the response validation details and current schema.
+
+### V4 preview check
+
+After both revisions are live, use a designated test account and fictional details. Switch on **Role-focused matching**, save a partial profile and run with no goals. Confirm that the run indicates exploration. Add a target, save and run again. Check that coverage and the selected version survive a reload, including when the result list is empty.
+
+To return that profile to V3, close the resume review, turn off the switch, complete the required fields and save. Check the earlier V4 run in history. A frontend rebuild alone cannot convert existing V4 profiles. Before reverting the backend, preserve SQLite and check that the intended release can read the stored profiles and run data.
 
 ## Failure recovery
 

@@ -44,8 +44,7 @@ def test_senior_title_triggers_blocker() -> None:
     assert "This role appears to be a senior-level position" in result["blocking_issues"]
 
 
-def test_explicit_internship_signal_adds_bonus_and_reason() -> None:
-    # Explicit internship language should raise the score and add an explanation.
+def test_explicit_internship_signal_controls_eligibility_without_changing_fit() -> None:
     profile = _build_profile()
 
     internship_job = {
@@ -53,7 +52,7 @@ def test_explicit_internship_signal_adds_bonus_and_reason() -> None:
         "company": "example",
         "title": "Backend Platform Intern",
         "location": "Remote",
-        "description": "Join our summer internship program building developer tools.",
+        "description": "Build developer tools for production systems.",
         "min_qualifications": "",
         "preferred_qualifications": "",
         "posting_date": "2026-03-30",
@@ -64,24 +63,19 @@ def test_explicit_internship_signal_adds_bonus_and_reason() -> None:
     }
 
     regular_job = {
+        **internship_job,
         "job_id": "regular_role",
-        "company": "example",
-        "title": "Backend Platform Engineer",
-        "location": "Remote",
-        "description": "Build developer tools for production systems.",
-        "min_qualifications": "",
-        "preferred_qualifications": "",
-        "posting_date": "2026-03-30",
-        "sponsorship_info": "",
+        "title": "Backend Platform",
         "employment_type": "",
-        "source": "manual",
-        "remote_status": "remote",
     }
 
     internship_result = score_job(profile, internship_job)
     regular_result = score_job(profile, regular_job)
 
-    assert internship_result["score"] > regular_result["score"]
+    assert internship_result["score"] == regular_result["score"]
+    assert internship_result["eligibility_status"] != "blocked"
+    assert regular_result["eligibility_status"] == "blocked"
+    assert regular_result["priority_score"] == 0
     assert "Posting explicitly identifies this as an internship" in internship_result["reasons"]
 
 def test_non_intern_ml_role_is_blocked_even_if_title_matches() -> None:
@@ -655,7 +649,8 @@ def test_empty_location_preferences_accept_any_location_without_location_reason(
 
     result = score_job(profile, job)
 
-    assert result["component_scores"]["location_score"] == 1.0
+    assert result["location_status"] == "open"
+    assert result["component_scores"]["location_score"] == 0.0
     assert "Location matches a preferred target" not in result["reasons"]
 
 
@@ -682,7 +677,7 @@ def test_empty_role_preferences_accept_any_title_without_role_reason() -> None:
 
     result = score_job(profile, job)
 
-    assert result["component_scores"]["role_score"] == 1.0
+    assert "role_score" not in result["component_scores"]
     assert not any("Title aligns with preferred role" in reason for reason in result["reasons"])
 
 
@@ -713,7 +708,7 @@ def test_empty_role_preferences_do_not_create_relevance_by_themselves() -> None:
 
     result = score_job(profile, job)
 
-    assert result["component_scores"]["role_score"] == 1.0
+    assert "role_score" not in result["component_scores"]
     assert result["action_label"] == "Skip"
 
 
@@ -878,7 +873,8 @@ def test_freshness_score_uses_posting_age_not_corpus_ttl() -> None:
 
     assert recent_result["component_scores"]["freshness_score"] == 1.0
     assert stale_result["component_scores"]["freshness_score"] == 0.0
-    assert recent_result["score"] > stale_result["score"]
+    assert recent_result["score"] == stale_result["score"]
+    assert recent_result["priority_score"] > stale_result["priority_score"]
 
 
 def test_neutral_defaults_alone_do_not_create_apply_later() -> None:
@@ -912,6 +908,7 @@ def test_neutral_defaults_alone_do_not_create_apply_later() -> None:
 
     assert result["blocking_issues"] == []
     assert result["matched_skills"] == []
-    assert result["component_scores"]["role_score"] == 1.0
-    assert result["component_scores"]["location_score"] == 1.0
+    assert "role_score" not in result["component_scores"]
+    assert result["location_status"] == "open"
+    assert result["component_scores"]["location_score"] == 0.0
     assert result["action_label"] == "Skip"

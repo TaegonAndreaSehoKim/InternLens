@@ -1,0 +1,26 @@
+Mina Caldermere
+Doctoral researcher in computer vision for healthcare applications
+Seeking a Research Scientist Intern or Machine Learning Research Intern appointment.
+
+Education
+PhD in Computer Science | North Valley Institute of Technology | Expected May 2029
+MSc in Biomedical Engineering | Hartgrove University | June 2024
+
+Research experience
+Graduate Research Assistant, North Valley Imaging Lab | September 2024 - present
+Over 2 years of experience evaluating machine learning methods for microscopy.
+- Trained PyTorch segmentation models on 12,400 annotated images. Split the data
+  by specimen to avoid measuring performance on neighboring image patches.
+- Developed a semi-supervised training procedure that improved mean Dice from
+  0.74 to 0.79 on a held-out microscope at the same annotation budget.
+- Evaluated three image normalization methods with bootstrap confidence intervals.
+  Presented the results and failure cases at a departmental research symposium.
+
+Selected projects
+Efficient inference on small GPUs | Spring 2026
+Implemented tiled inference in Python and profiled CUDA memory use. Reduced peak
+memory from 7.2 GB to 4.5 GB on a fixed set of 300 slides.
+
+Methods and software
+Machine learning, deep learning, computer vision, image segmentation, statistics,
+Python, PyTorch, NumPy, OpenCV, CUDA, Linux

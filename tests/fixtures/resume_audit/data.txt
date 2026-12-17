@@ -1,0 +1,25 @@
+ELI MARLOWICK
+Data platform engineer with 2 years of experience in retail.
+Target roles for 2027 | Data Engineering Intern and Analytics Engineering Intern
+
+Education
+M.S. in Data Science, Willow Quay University, anticipated December 2027
+B.S. in Information Systems, Alder Mill College, May 2024
+
+Work experience
+Jun 2024 - May 2026 | Junior Data Engineer | Rye & Harbor Markets
+* Maintained nightly ETL jobs for 78 stores. Migrated 14 scripts to Apache Airflow
+  and added retries and alerts for late inventory files.
+* Designed a Snowflake sales model using SQL and dbt. Worked with two analysts to
+  reconcile refunds and loyalty credits against monthly closing statements.
+* Built a Python validator to quarantine malformed rows before loading. Cut the
+  average number of manual file repairs from 11 to 3 per week.
+* Published a Tableau dashboard tracking missing deliveries by store and supplier.
+
+Selected project
+Autumn 2026 | Transit data warehouse
+Processed 9 million vehicle pings with Spark. Stored compressed partitions in
+AWS S3 and benchmarked three date layouts against the same 25 queries.
+
+Tools
+Python / SQL / ETL / Apache Airflow / dbt / Snowflake / Spark / AWS / Tableau / Git

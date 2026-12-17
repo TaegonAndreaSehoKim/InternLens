@@ -26,7 +26,7 @@
 .run-list button[aria-current] { background: var(--mint); border-color: transparent; }
 .history small { font-weight: 450; display: block; }
 .activity-list article { display: flex; align-items: start; gap: 8px; margin-top: 14px; font-size: 13px; }
-.activity-badge { background: #eff4f3; padding: 3px 6px; font-size: 12px; border-radius: 6px; font-weight: 600; }
+.activity-badge { flex-shrink: 0; background: #eff4f3; padding: 3px 6px; font-size: 12px; border-radius: 6px; font-weight: 600; }
 .match-progress { margin-bottom: 14px; color: var(--green); }
 @media (max-width: 1060px) {
   .metrics button { padding: 14px; gap: 7px; font-size: 14px; }

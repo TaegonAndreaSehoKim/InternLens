@@ -1,0 +1,24 @@
+Sienna Pikeford
+Looking for a Mechanical Engineering Intern or Manufacturing Engineering Intern
+position in the automotive industry.
+
+Education
+Highland Ferry University | B.Eng. in Mechanical Engineering
+Expected to graduate in December 2028
+
+Engineering experience
+Manufacturing Co-op | Northspan Fixtures | January - June 2026
+- Designed an adjustable locating jig in SolidWorks and produced six drawings with
+  GD&T callouts. Worked with a machinist to revise the clearance around two clamps.
+- Timed 40 assembly cycles before and after the change. Median setup time fell
+  from 95 to 68 seconds. Updated the operator's inspection checklist.
+
+Student projects
+Vehicle team | Suspension subgroup | September 2026 - present
+- Built a load fixture for a steering bracket. Compared strain gauge readings
+  with finite element analysis in ANSYS at five loads.
+- Wrote a MATLAB script to plot the measured and predicted deflection. Repeated
+  the test after locating a loose mounting bolt.
+
+Technical skills
+SolidWorks, GD&T, finite element analysis, ANSYS, MATLAB, CNC machining, 3D printing

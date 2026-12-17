@@ -25,7 +25,7 @@ export function useWorkspace(accountUserId, getAccessToken, onUnauthorized) {
   const [restoring, setRestoring] = useState(true);
   const [restoreFailed, setRestoreFailed] = useState(false);
   const profile = useProfile(api, storedState, runTask, loadDashboard, setProfileStatus);
-  const { form, profileState } = profile;
+  const { draft, profileState } = profile;
 
   async function runTask(task, options = {}) {
     if (busy || restoring) return;
@@ -202,10 +202,10 @@ export function useWorkspace(accountUserId, getAccessToken, onUnauthorized) {
     const dirty = profileState === "changed";
     if (import.meta.env.VITE_SAMPLE_MODE === "true") return;
     writeStoredState({
-      ...(profileState === "saved" ? {} : { form, dirty }),
+      ...(profileState === "saved" ? {} : { form: draft, dirty }),
       selectedRun, recommendationFilter
     }, accountUserId);
-  }, [accountUserId, form, profileState, selectedRun, recommendationFilter, restoring, restoreFailed]);
+  }, [accountUserId, draft, profileState, selectedRun, recommendationFilter, restoring, restoreFailed]);
 
   const pending = busy || restoring;
   return {
@@ -215,7 +215,7 @@ export function useWorkspace(accountUserId, getAccessToken, onUnauthorized) {
       ? restore(new AbortController().signal, { retry: true })
       : runTask(loadCorpusReadiness),
     dashboardProps: {
-      dashboard, profileState, profileReady: profile.quality.isReady,
+      dashboard, profileState, profileReady: profile.quality.isReady, exploring: profile.quality.explore,
       corpusReady: corpusReadiness.status === "ready",
       busy: pending, matchProgress, activeJobView: dashboardJobView,
       onRefresh: () => runTask(async () => {

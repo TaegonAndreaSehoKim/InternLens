@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { ListFilter, Search, Telescope } from "lucide-react";
 import {
-  ACTION_FILTERS, JOB_SORT_OPTIONS, filterJobsByQuery, recommendationCounts, sortJobs,
+  ACTION_FILTERS, JOB_SORT_OPTIONS, filterJobsByQuery, hasPriorityModel, recommendationCounts, sortJobs,
   sourceFreshnessSummary, visibleRecommendations
 } from "../recommendationHelpers";
 import { DASHBOARD_JOB_VIEWS, storedJobStateToRecommendation } from "./jobState";
 import { JobCard } from "./JobCard";
+import { RoleCoverage, roleGroups } from "./RoleCoverage";
 
 const RECOMMENDATION_PAGE_SIZE = 20;
 
@@ -26,6 +27,7 @@ export function RecommendationPanel({
   onAction
 }) {
   const [page, setPage] = useState(1);
+  const [roleGroup, setRoleGroup] = useState("");
   const [sortValue, setSortValue] = useState("recommended");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedSignalJobIds, setExpandedSignalJobIds] = useState(() => new Set());
@@ -35,12 +37,19 @@ export function RecommendationPanel({
     ? (dashboardJobLists[dashboardJobView] ?? dashboard?.[`${dashboardJobView}_jobs`] ?? []).map(storedJobStateToRecommendation)
     : [];
   const jobs = showingDashboardJobs ? dashboardStateJobs : recommendations?.results ?? [];
-  const counts = recommendationCounts(jobs);
-  const visibleJobs = showingDashboardJobs ? jobs : visibleRecommendations(jobs, filter);
+  const showPriority = jobs.some(hasPriorityModel);
+  const selectedSort = !showPriority && sortValue === "priority" ? "recommended" : sortValue;
+  const coverage = showingDashboardJobs ? null : recommendations?.coverage;
+  const groups = roleGroups(jobs, coverage);
+  const selectedGroup = groups.some((item) => item.key === roleGroup) ? roleGroup : groups[0]?.key;
+  const groupJobs = selectedGroup ? jobs.filter((job) => job.role_relation === selectedGroup) : jobs;
+  const counts = recommendationCounts(groupJobs);
+  const visibleJobs = showingDashboardJobs ? jobs : visibleRecommendations(groupJobs, filter);
   const searchedJobs = filterJobsByQuery(visibleJobs, searchQuery);
-  const sortedJobs = sortJobs(searchedJobs, sortValue);
+  const sortedJobs = sortJobs(searchedJobs, selectedSort);
   const freshnessSummary = sourceFreshnessSummary(sortedJobs);
   const hasBoard = showingDashboardJobs ? Boolean(dashboard) : Boolean(recommendations);
+  const emptySearch = coverage && jobs.length === 0;
   const heading = showingDashboardJobs
     ? dashboardView.heading
     : selectedRun ? DASHBOARD_JOB_VIEWS.recommendations.heading : "Your shortlist";
@@ -53,10 +62,11 @@ export function RecommendationPanel({
 
   useEffect(() => {
     setPage(1);
-  }, [dashboardJobView, selectedRun, filter, searchQuery, sortValue]);
+  }, [dashboardJobView, selectedRun, filter, searchQuery, sortValue, selectedGroup]);
 
   useEffect(() => {
     setSearchQuery("");
+    setRoleGroup("");
     setExpandedSignalJobIds(new Set());
   }, [dashboardJobView, selectedRun]);
 
@@ -83,12 +93,17 @@ export function RecommendationPanel({
         <div>
           <h2>{heading}</h2>
         </div>
-        {hasBoard && (
+        {hasBoard && !emptySearch && (
           <span className="result-count">
-            {pageStart}-{pageEnd} of {resultTotal} shown
+            {resultTotal ? `${pageStart}-${pageEnd} of ${resultTotal} shown` : "0 results"}
           </span>
         )}
       </div>
+
+      {coverage && (
+        <RoleCoverage coverage={coverage} choices={groups} selected={selectedGroup} empty={emptySearch}
+          onChange={(key) => { setRoleGroup(key); onFilterChange("all"); }} />
+      )}
 
       {!hasBoard ? (
         <div className="empty-state panel">
@@ -96,7 +111,7 @@ export function RecommendationPanel({
           <strong>{showingDashboardJobs ? dashboardView.heading : corpusReadiness?.status === "unavailable" ? "Waiting for current job data" : "No shortlist loaded"}</strong>
           <span>{!showingDashboardJobs && corpusReadiness?.status === "unavailable" ? "A new shortlist will be available after the job sources are refreshed." : dashboardView.empty}</span>
         </div>
-      ) : (
+      ) : !emptySearch && (
         <>
           {!showingDashboardJobs && (
             <div className="filter-bar" aria-label="Recommendation filters">
@@ -123,8 +138,8 @@ export function RecommendationPanel({
             </label>
             <label>
               <ListFilter /><span className="sr-only">Sort</span>
-              <select value={sortValue} onChange={(event) => setSortValue(event.target.value)}>
-                {JOB_SORT_OPTIONS.map((option) => (
+              <select value={selectedSort} onChange={(event) => setSortValue(event.target.value)}>
+                {JOB_SORT_OPTIONS.filter((option) => showPriority || option.value !== "priority").map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
@@ -132,6 +147,17 @@ export function RecommendationPanel({
               </select>
             </label>
           </div>
+          {showPriority && (
+            <details className="score-guide">
+              <summary>How match and priority work</summary>
+              <p><strong>Match</strong> combines role (30 points), required skills (25), project experience (20), preferred skills (10), major (10) and industry (5). It does not predict interview chances.</p>
+              <p><strong>Application priority</strong> combines match, location, timing, eligibility, confidence and feedback. Apply Now is band A (70+). Apply Later includes B (55+) and C (35+). Skip is D (below 35).</p>
+              {coverage && <p>In V4, Apply Now also requires a direct role match, strong evidence and no outstanding eligibility checks. Related roles and exploration results stay below band A.</p>}
+              <p><strong>Confidence</strong> reflects the available evidence. Open More detail to see which requirements affect the result. Confirm eligibility and sponsorship details before applying.</p>
+              <p>On new shortlists, <strong>Recommended</strong> favors a wider mix of employers in the first 10 results when scores are close. <strong>More companies</strong> shows one role per employer in each priority band before showing a second. Both keep scores unchanged.</p>
+              <p>More companies, Highest match and Highest priority keep blocked roles last.</p>
+            </details>
+          )}
           <SourceFreshnessSummary summary={freshnessSummary} />
 
           {sortedJobs.length === 0 ? (

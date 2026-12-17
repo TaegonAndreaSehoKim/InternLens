@@ -4,7 +4,7 @@ Each entry records what was implemented and observed at that checkpoint. Earlier
 
 | Checkpoint | Main changes |
 | --- | --- |
-| [Week 10](week10.md) | December 2026. Directory discovery, Ashby, snapshot replacement, ranking, workspace and CI. |
+| [Week 10](week10.md) | December 2026. Directory discovery, Ashby, snapshot replacement, V3 ranking and the [V4 matching preview](week10.md#role-focused-matching-preview). |
 | [Week 9](week9.md) | Account isolation, session renewal, job indexing, evaluation and push deployment recovery. |
 | [Week 8](week8.md) | Score components, reviewable resume import and refresh retries. |
 | [Week 7](week7.md) | Account-based workflows, profile setup and weekly refresh automation. |

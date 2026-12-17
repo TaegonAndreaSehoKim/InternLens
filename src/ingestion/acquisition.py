@@ -16,6 +16,7 @@ from functools import partial
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+from src.discovery.internship_feed import is_data_internship_title
 from src.ingestion.admission import rejection_reason
 from src.ingestion.board_fetch import fetch_board
 from src.ingestion.board_plan import Board, PROVIDERS, plan_boards
@@ -138,10 +139,13 @@ def _merge(staged: Path, fresh: list[dict], previous: list[dict], exclude: set, 
             confirmed.append(job)
     ids = {j["job_id"] for j in current}
     productive = Counter((j["source"], j["source_site"].lower()) for j in confirmed)
+    data_jobs = [j for j in confirmed if is_data_internship_title(j["title"])]
     return {
         "total_processed_jobs": len(current),
         "verified_jobs": len(confirmed),
         "verified_companies": len({j["company"].casefold() for j in confirmed}),
+        "verified_data_internships": len(data_jobs),
+        "verified_data_companies": len({j["company"].casefold() for j in data_jobs}),
         "retained_jobs": len(current) - len(confirmed),
         "new_jobs": len(ids - prior.keys()),
         "removed_jobs": len(prior.keys() - ids),

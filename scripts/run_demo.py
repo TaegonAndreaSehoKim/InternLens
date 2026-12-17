@@ -112,7 +112,10 @@ def run_demo(directory: Path, demo: Demo = SAMPLE) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help=f"Use collected jobs in {LIVE.jobs_dir} on port {LIVE.ui_port}.")
+    parser.add_argument("--v4", action="store_true", help="Start new demo profiles with V4 matching enabled.")
     args = parser.parse_args()
+    if args.v4:
+        os.environ["VITE_RANKING_V4"] = "true"
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     if hasattr(signal, "SIGBREAK"):
         signal.signal(signal.SIGBREAK, signal.default_int_handler)

@@ -1,7 +1,7 @@
 import { jobLabel } from "../format";
 import { Bookmark, ChevronDown, EyeOff, MapPin, ArrowUpRight, Send, Undo2 } from "lucide-react";
 import {
-  actionClass, actionLabel, actionValue, checkedAgeLabel, displayScore, freshnessStatus,
+  actionClass, actionLabel, actionValue, checkedAgeLabel, displayScore, freshnessStatus, hasPriorityModel,
   postedAgeLabel, stateAgeLabel
 } from "../recommendationHelpers";
 import { clearActionLabel, JOB_STATE_LABELS } from "./jobState";
@@ -9,6 +9,7 @@ import {
   compactScoreSignals, eligibilityLabel, matchBreakdown, positiveEvidence, prioritizedSkillGaps,
   scoreExplanation, skillGapSignals, skillSignals, watchoutEvidence
 } from "./matchSignals";
+import { AssessmentEvidence, AssessmentSummary } from "./Assessment";
 
 export function JobCard({
   job,
@@ -22,6 +23,7 @@ export function JobCard({
   onAction
 }) {
   const score = displayScore(job);
+  const showPriority = hasPriorityModel(job);
   const label = actionLabel(job);
   const action = actionValue(job);
   const postedAge = postedAgeLabel(job.posting_date);
@@ -35,9 +37,11 @@ export function JobCard({
   const skillGaps = skillGapSignals(job);
   const skillGapItems = prioritizedSkillGaps(job);
   const breakdown = matchBreakdown(job);
-  const compactSignals = compactScoreSignals(breakdown);
+  const compactSignals = showPriority ? [] : compactScoreSignals(breakdown);
   const explanation = scoreExplanation(job, breakdown);
   const eligibility = eligibilityLabel(job.eligibility_status);
+  const blocked = job.eligibility_status === "blocked" || Boolean(job.blocking_issues?.length);
+  const issue = blocked ? job.blocking_issues?.[0] || job.watchouts?.[0] : job.verification_issues?.[0];
   const isSaved = currentState === "saved";
   const isApplied = currentState === "applied";
   const isDismissed = currentState === "dismissed";
@@ -62,12 +66,14 @@ export function JobCard({
         </div>
         <ScoreDial score={score} fitLevel={job.fit_level} />
       </div>
+      {showPriority && <AssessmentSummary job={job} />}
       <SignalSnapshot skills={skills} skillGaps={skillGaps} compactSignals={compactSignals} />
-      <p className="score-explanation">{explanation}</p>
-      {job.blocking_issues?.length > 0 && (
-        <p className="blocker"><strong>Eligibility check</strong> {job.blocking_issues[0]}</p>
+      {explanation && explanation !== issue && <p className="score-explanation">{explanation}</p>}
+      {issue && (
+        <p className="blocker"><strong>{blocked ? "Eligibility check" : "Verify before applying"}</strong> {issue}</p>
       )}
-      {expanded && (
+      {expanded && showPriority && <AssessmentEvidence job={job} onAddSkill={onAddSkill} />}
+      {expanded && !showPriority && (
         <div className="job-expanded-content">
           {job.summary && <p>{job.summary}</p>}
           {(skills.length > 0 || skillGaps.length > 0) && (
@@ -135,6 +141,7 @@ export function JobCard({
 }
 
 function SignalSnapshot({ skills, skillGaps, compactSignals }) {
+  if (!skills.length && !skillGaps.length && !compactSignals.length) return null;
   const visibleSkills = skills.slice(0, 4);
   const visibleGaps = skillGaps.slice(0, 2);
 
@@ -222,9 +229,10 @@ function MatchBreakdown({ items }) {
 
 function ScoreDial({ score, fitLevel }) {
   return (
-    <div className={`score-dial ${fitLevel}`} style={{ "--score": `${score ?? 0}%` }}>
+    <div className={`score-dial ${fitLevel}`} style={{ "--score": `${score ?? 0}%` }}
+      role="img" aria-label={score === null ? "Match score unavailable" : `Match score ${score} out of 100`}>
       <strong>{score ?? "--"}</strong>
-      <span>{score === null ? "Not scored" : "Match"}</span>
+      <span>{score === null ? "No score" : "Match"}</span>
     </div>
   );
 }

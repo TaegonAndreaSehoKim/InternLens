@@ -7,41 +7,67 @@ from pydantic import BaseModel, Field, model_validator
 from src.api.settings import DEFAULT_JOBS_DIR, env_value
 
 DEFAULT_API_JOBS_DIR = env_value("INTERNLENS_JOBS_DIR", DEFAULT_JOBS_DIR)
+RankingVersion = Literal["v3", "v4"]
+SponsorshipStatus = Literal["unknown", "required", "not_required"]
 
 
-class CandidateProfilePayload(BaseModel):
-    profile_id: str
-    resume_text: str
-    degree_level: str
-    major: str = "Other"
-    majors: List[str] = Field(default_factory=list)
-    grad_date: str
-    preferred_roles: List[str] = Field(default_factory=list)
-    preferred_locations: List[str] = Field(default_factory=list)
-    target_industries: List[str] = Field(default_factory=list)
-    sponsorship_need: bool
-    extracted_skills: List[str] = Field(default_factory=list)
-    years_of_experience: int = 0
-    notes: str = ""
+class CatalogRole(BaseModel):
+    id: str
+    label: str
+
+
+class CatalogResponse(BaseModel):
+    version: str
+    roles: List[CatalogRole]
+    skills: List[str]
+
+
+class ProfileProject(BaseModel):
+    title: str
+    text: str
+    skills: List[str] = Field(default_factory=list)
 
 
 class AccountProfilePayload(BaseModel):
-    resume_text: str
-    degree_level: str
-    major: str = "Other"
+    ranking_version: RankingVersion = "v3"
+    sponsorship_status: Optional[SponsorshipStatus] = None
+    include_adjacent: bool = False
+    strict_term: bool = False
+    resume_text: str = ""
+    degree_level: str = ""
+    major: str = ""
     majors: List[str] = Field(default_factory=list)
-    grad_date: str
+    grad_date: str = ""
     preferred_roles: List[str] = Field(default_factory=list)
     preferred_locations: List[str] = Field(default_factory=list)
     target_industries: List[str] = Field(default_factory=list)
-    sponsorship_need: bool
+    sponsorship_need: bool = False
     extracted_skills: List[str] = Field(default_factory=list)
     years_of_experience: int = 0
     notes: str = ""
+    projects: List[ProfileProject] = Field(default_factory=list, max_length=40)
+    target_term: str = Field(default="", max_length=80)
+    available_weeks: Optional[int] = Field(default=None, ge=1, le=52)
+    authorized_countries: List[str] = Field(default_factory=list)
+    prior_internship: Optional[bool] = None
+
+    @model_validator(mode="after")
+    def validate_legacy_profile(self) -> "AccountProfilePayload":
+        # Only opt-in V4 profiles may be created with incomplete education.
+        if self.ranking_version == "v3":
+            required = {"resume_text", "degree_level", "grad_date", "sponsorship_need"}
+            if missing := required - self.model_fields_set:
+                raise ValueError(f"Missing required profile fields: {', '.join(sorted(missing))}")
+        return self
+
+
+class CandidateProfilePayload(AccountProfilePayload):
+    profile_id: str
 
 
 class ResumeParseResponse(BaseModel):
     filename: str
+    projects: List[ProfileProject] = Field(default_factory=list)
     parsed_profile: AccountProfilePayload
     suggestions: Dict[str, List[Dict[str, Any]]] = Field(default_factory=dict)
     warnings: List[str] = Field(default_factory=list)
@@ -106,6 +132,15 @@ class RecommendRequest(BaseModel):
 
 
 class ProfileUpdatePayload(BaseModel):
+    ranking_version: Optional[RankingVersion] = None
+    sponsorship_status: Optional[SponsorshipStatus] = None
+    include_adjacent: Optional[bool] = None
+    strict_term: Optional[bool] = None
+    projects: Optional[List[ProfileProject]] = Field(default=None, max_length=40)
+    target_term: Optional[str] = Field(default=None, max_length=80)
+    available_weeks: Optional[int] = Field(default=None, ge=1, le=52)
+    authorized_countries: Optional[List[str]] = None
+    prior_internship: Optional[bool] = None
     resume_text: Optional[str] = None
     degree_level: Optional[str] = None
     major: Optional[str] = None
@@ -121,9 +156,13 @@ class ProfileUpdatePayload(BaseModel):
 
     @model_validator(mode="after")
     def validate_non_empty_update(self) -> "ProfileUpdatePayload":
-        if not self.model_dump(exclude_none=True):
+        if not self.changes():
             raise ValueError("At least one profile field must be provided for update.")
         return self
+
+    def changes(self) -> dict:
+        nullable = {"available_weeks", "prior_internship", "sponsorship_status"}
+        return {k: v for k, v in self.model_dump(exclude_unset=True).items() if v is not None or k in nullable}
 
 
 class StoredFeedbackEvent(BaseModel):
@@ -133,6 +172,7 @@ class StoredFeedbackEvent(BaseModel):
 
 
 class StoredProfileResponse(CandidateProfilePayload):
+    target_role_ids: Optional[List[str]] = Field(default=None, exclude_if=lambda ids: ids is None)
     created_at: str
     updated_at: str
 
@@ -189,7 +229,44 @@ class FeedbackExplanation(BaseModel):
     shared_skill_tokens: List[str]
 
 
-class JobResult(BaseModel):
+class ProjectEvidence(BaseModel):
+    title: str
+    skills: List[str]
+    strength: float
+    outcomes: List[str] = Field(default_factory=list)
+
+
+class MatchAssessment(BaseModel):
+    """Optional fields let previously stored runs and tracked jobs load unchanged."""
+
+    scoring_version: Optional[str] = None
+    catalog_version: Optional[str] = None
+    role_relation: Optional[Literal["direct", "adjacent", "unrelated", "uncertain", "explore"]] = None
+    matched_role: Optional[str] = None
+    role_id: Optional[str] = None
+    role_family: Optional[str] = None
+    semantic_similarity: Optional[float] = None
+    project_evidence: Optional[List[ProjectEvidence]] = None
+    required_skill_groups: Optional[List[List[str]]] = None
+    confidence: Optional[Literal["low", "medium", "high"]] = None
+    evidence_coverage: Optional[float] = None
+    priority_score: Optional[float] = None
+    priority_band: Optional[Literal["A", "B", "C", "D"]] = None
+    priority_factors: Optional[Dict[str, float]] = None
+    priority_ceiling: Optional[int] = None
+    priority_limit_reasons: Optional[List[str]] = None
+    location_status: Optional[Literal["matched", "mismatch", "unknown", "open"]] = None
+    verification_issues: Optional[List[str]] = None
+    required_matches: Optional[List[str]] = None
+    preferred_matches: Optional[List[str]] = None
+    required_gaps: Optional[List[str]] = None
+    preferred_gaps: Optional[List[str]] = None
+    experience_matches: Optional[List[str]] = None
+    application_deadline: Optional[str] = None
+    days_to_deadline: Optional[int] = None
+
+
+class JobResult(MatchAssessment):
     job_id: str
     company: str
     title: str
@@ -228,6 +305,7 @@ class RecommendOverview(BaseModel):
     total_skip: int
     total_eligible: int
     total_blocked: int
+    total_needs_verification: int = 0
     top_locations: List[str]
     common_blockers: List[str]
     highlighted_titles: List[str]
@@ -244,6 +322,20 @@ class CorpusReadinessResponse(BaseModel):
     message: str
 
 
+class RecommendationCoverage(BaseModel):
+    direct: int
+    adjacent: int
+    blocked_direct: int
+    hidden_direct: int
+    uncertain: int
+    mode: Literal["targeted", "explore"]
+    catalog_version: str
+    scoring_version: str
+    snapshot_id: str
+    include_adjacent: bool
+    strict_term: bool
+
+
 class RecommendResponse(BaseModel):
     run_id: Optional[str] = None
     profile_source: str
@@ -253,6 +345,7 @@ class RecommendResponse(BaseModel):
     total_jobs_scored: int
     returned_jobs: int
     overview: RecommendOverview
+    coverage: Optional[RecommendationCoverage] = None
     results: List[JobResult]
 
 
@@ -278,7 +371,10 @@ class RecommendationRunListResponse(BaseModel):
     runs: List[RecommendationRunSummary]
 
 
-class StoredJobStateSnapshot(BaseModel):
+class StoredJobStateSnapshot(MatchAssessment):
+    feedback_adjustment: Optional[float] = None
+    blocking_issues: Optional[List[str]] = None
+    reasons: Optional[List[str]] = None
     job_id: str
     company: str
     title: str

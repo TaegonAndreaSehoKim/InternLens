@@ -10,7 +10,7 @@ const DASHBOARD_JOB_VIEWS = {
   recommendations: {
     label: "Shortlists",
     heading: "Current shortlist",
-    empty: "Find matches or open a previous shortlist to review ranked internship leads."
+    empty: "Start a search or open a previous shortlist to review ranked internship leads."
   },
   saved: {
     label: "Saved",
@@ -42,26 +42,15 @@ function clearActionLabel(state) {
 function storedJobStateToRecommendation(item) {
   const snapshot = item.job_snapshot ?? {};
   return {
+    // Use the evidence that was saved with this role, including its scoring version.
+    ...snapshot,
     job_id: item.job_id,
-    score: snapshot.score,
-    reranked_score: snapshot.reranked_score,
-    posting_date: snapshot.posting_date,
     company: snapshot.company ?? "Unknown company",
     title: snapshot.title ?? "Tracked role",
     location: snapshot.location ?? "Location not listed",
-    recommendation: snapshot.recommendation ?? "apply_later",
     fit_level: snapshot.fit_level ?? "tracked",
     eligibility_status: snapshot.eligibility_status ?? "",
     summary: snapshot.summary ?? `${JOB_STATE_LABELS[item.state] ?? titleCase(item.state)} role from your dashboard.`,
-    why_apply: snapshot.why_apply ?? [],
-    watchouts: snapshot.watchouts ?? [],
-    matched_skills: snapshot.matched_skills ?? [],
-    skill_gaps: snapshot.skill_gaps ?? [],
-    component_scores: snapshot.component_scores ?? null,
-    fetched_at: snapshot.fetched_at ?? null,
-    expires_at: snapshot.expires_at ?? null,
-    freshness_days: snapshot.freshness_days ?? null,
-    application_link: snapshot.application_link ?? null,
     user_job_state: item.state,
     user_job_state_source_run_id: item.source_run_id,
     user_job_state_updated_at: item.updated_at

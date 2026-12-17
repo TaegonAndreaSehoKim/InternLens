@@ -1,0 +1,194 @@
+[
+  {
+    "job_id": "fictional_meter_sync",
+    "title": "Software Engineer Intern, Smart Meter Services",
+    "description": "Build streaming jobs that ingest meter readings from thousands of homes into our time-series store. Add replay support for late messages and automated checks for duplicate records.",
+    "engineering": 2,
+    "analytics": 0,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_museum",
+    "title": "Audience Insights Internship",
+    "description": "Join our museum team to find out which exhibits bring first-time visitors back. Combine ticket sales with visitor surveys, visualize attendance trends in Tableau and recommend changes to the events calendar.",
+    "engineering": 0,
+    "analytics": 2,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_delivery",
+    "title": "Data Science Intern, Delivery Estimates",
+    "description": "Train and validate a model that predicts arrival times for grocery orders. Investigate where it underestimates delays and present regional performance trends to our dispatch leads.",
+    "engineering": 0,
+    "analytics": 1,
+    "science": 2
+  },
+  {
+    "job_id": "fictional_fabric",
+    "title": "Textile Lab Intern, Materials Testing",
+    "description": "Prepare fabric samples for abrasion testing and log measurements in the lab database. Calibrate test rigs and photograph any changes in the weave after each run.",
+    "engineering": 0,
+    "analytics": 0,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_catalog",
+    "title": "Data Quality Operations Intern",
+    "description": "Investigate conflicting product records flagged by our catalog team and trace them to supplier files. Reconcile the exceptions with vendors and document mapping changes for our integration engineers.",
+    "engineering": 1,
+    "analytics": 0,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_lakehouse",
+    "title": "Data Engineering Co-op",
+    "description": "Move nightly billing extracts from legacy servers into our cloud warehouse. Schedule the loads with Airflow, add schema checks and make failed runs safe to restart.",
+    "engineering": 2,
+    "analytics": 0,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_media",
+    "title": "Marketing Data Analyst Intern",
+    "description": "Use SQL to compare campaign spending with sign-ups across channels. Build a Looker dashboard for the weekly planning meeting and explain where we should shift our budget.",
+    "engineering": 0,
+    "analytics": 2,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_field_trials",
+    "title": "Applied Statistics Summer Associate",
+    "description": "Design randomized field trials to compare irrigation strategies across farms. Fit hierarchical models in R and estimate how much the treatment effect varies with soil type.",
+    "engineering": 0,
+    "analytics": 0,
+    "science": 2
+  },
+  {
+    "job_id": "fictional_animation",
+    "title": "Pipeline Developer Intern, Character Animation",
+    "description": "Write Python tools that help artists move character models between Maya and Blender. Automate rig checks and troubleshoot geometry problems before scenes go to rendering.",
+    "engineering": 0,
+    "analytics": 0,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_bi_models",
+    "title": "Analytics Engineering Intern",
+    "description": "Turn order events into reusable fact and dimension tables in dbt. Write transformation tests and work with account managers to define and report consistent renewal metrics.",
+    "engineering": 2,
+    "analytics": 1,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_transit",
+    "title": "Transit Planning Intern, Service Performance",
+    "description": "Compare actual bus arrivals with scheduled stops to pinpoint unreliable routes. Publish a weekly on-time performance scorecard and brief planners on which timetables need attention.",
+    "engineering": 0,
+    "analytics": 2,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_leases",
+    "title": "Quantitative Modeling Intern, Housing",
+    "description": "Develop a rental price model using apartment listings and neighborhood characteristics. Use spatial cross-validation to test whether predictions hold up in new cities.",
+    "engineering": 0,
+    "analytics": 0,
+    "science": 2
+  },
+  {
+    "job_id": "fictional_fiber",
+    "title": "Data Center Network Intern",
+    "description": "Install fiber links between racks, audit switch configurations and troubleshoot dropped connections. Update our equipment inventory after each maintenance window.",
+    "engineering": 0,
+    "analytics": 0,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_field_data",
+    "title": "Research Computing Internship, Marine Ecology",
+    "description": "Create a Python ingestion service for raw sonar files and specimen logs. Standardize coordinates, validate timestamps and publish versioned Parquet datasets for our research partners.",
+    "engineering": 2,
+    "analytics": 0,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_cohorts",
+    "title": "Product Analyst Intern, Reader Experience",
+    "description": "Measure where readers abandon our subscription flow and compare conversion across cohorts. Run A/B tests with the design team and translate the results into recommendations for the next release.",
+    "engineering": 0,
+    "analytics": 2,
+    "science": 1
+  },
+  {
+    "job_id": "fictional_maintenance",
+    "title": "Reliability Science Intern",
+    "description": "Use turbine sensor histories to estimate the remaining useful life of key components. Compare survival models with tree-based methods and quantify uncertainty in failure forecasts.",
+    "engineering": 0,
+    "analytics": 0,
+    "science": 2
+  },
+  {
+    "job_id": "fictional_partners",
+    "title": "Partnership Development Intern",
+    "description": "Grow our sales pipeline by finding new retail partners and booking product demos. Keep account details current in Salesforce and coordinate follow-up calls with sales representatives.",
+    "engineering": 0,
+    "analytics": 0,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_migration",
+    "title": "Database Integration Trainee",
+    "description": "Build repeatable import and transformation jobs to migrate customer accounts from three legacy systems into PostgreSQL. Reconcile record counts and implement incremental sync for accounts updated during the migration.",
+    "engineering": 2,
+    "analytics": 0,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_returns",
+    "title": "Business Intelligence Co-op, Returns",
+    "description": "Create Power BI reports that show which products are driving return costs. Maintain the SQL views behind those reports and help warehouse managers prioritize corrective action.",
+    "engineering": 1,
+    "analytics": 2,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_policy",
+    "title": "Research Intern, Marketplace Economics",
+    "description": "Estimate whether a change in seller fees caused small merchants to leave our platform. Use quasi-experimental methods to separate the policy effect from seasonal changes and explain your findings to the policy team.",
+    "engineering": 0,
+    "analytics": 1,
+    "science": 2
+  },
+  {
+    "job_id": "fictional_ux",
+    "title": "User Research Intern, Accessibility",
+    "description": "Lead moderated usability sessions with screen reader users and code interview transcripts. Summarize task completion rates alongside participant feedback to help designers prioritize accessibility fixes.",
+    "engineering": 0,
+    "analytics": 1,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_feature_store",
+    "title": "Machine Learning Infrastructure Intern",
+    "description": "Build batch pipelines that compute features from training events and serve them through a shared feature store. Add point-in-time joins and checks for differences between training and serving data.",
+    "engineering": 2,
+    "analytics": 0,
+    "science": 1
+  },
+  {
+    "job_id": "fictional_staffing",
+    "title": "Workforce Reporting Intern",
+    "description": "Analyze overtime, vacancies and shift coverage across our stores using Excel and SQL. Help district managers understand the biggest changes through monthly charts and staffing recommendations.",
+    "engineering": 0,
+    "analytics": 2,
+    "science": 0
+  },
+  {
+    "job_id": "fictional_retention",
+    "title": "Predictive Analytics Intern",
+    "description": "Develop and calibrate a classifier that identifies members at risk of canceling their plans. Build a dashboard for the retention team to inspect predicted risk by member segment.",
+    "engineering": 0,
+    "analytics": 1,
+    "science": 2
+  }
+]

@@ -1,0 +1,217 @@
+[
+  {
+    "id": "ucr03",
+    "field": "Accounting",
+    "source": "https://careers.ucr.edu/sites/default/files/2025-09/accounting_resume_sample_25-26-pdf.pdf",
+    "sha256": "ae1d86488175e0cf83ea97993cc708e86d06337da65d2645bab22a9d6a2c052f",
+    "degree": "Bachelor's",
+    "major": "Business Administration",
+    "graduation": "2026-06"
+  },
+  {
+    "id": "ucr05",
+    "field": "Biology",
+    "source": "https://careers.ucr.edu/sites/default/files/2025-09/biology_resume_25-26.pdf",
+    "sha256": "3a36f3d2344e02e3dd86c707b797b11b6ed5d6fcda67a2fbe7cabb359d9f3080",
+    "degree": "Bachelor's",
+    "major": "Biology",
+    "graduation": null
+  },
+  {
+    "id": "ucr07",
+    "field": "Business",
+    "source": "https://careers.ucr.edu/sites/default/files/2025-09/business_analytics_resume_sample_25-26_-_pdf.pdf",
+    "sha256": "5dc8d7f606431b669e6335a408e67ceb005999547027f63b36ee26e4d3053803",
+    "degree": "Bachelor's",
+    "major": "Business Administration",
+    "graduation": "2026-06"
+  },
+  {
+    "id": "ucr10",
+    "field": "Computer Science",
+    "source": "https://careers.ucr.edu/sites/default/files/2025-09/computer_science_resume_25-26.pdf",
+    "sha256": "3d42331c27e32402e1f95253db1790d3bf242f8f32aaa1b72087276a357ddcbf",
+    "degree": "Bachelor's",
+    "major": "Computer Science",
+    "graduation": "2026-06"
+  },
+  {
+    "id": "ucr13",
+    "field": "First Year Student",
+    "source": "https://careers.ucr.edu/sites/default/files/2025-10/25-26-1st-year-sample-resume_0.pdf",
+    "sha256": "70c2f35f22656fd871cb499b12e3ed020e8a50bbe037ccb4fe459dcde53d407b",
+    "degree": "Bachelor's",
+    "major": "Global Studies",
+    "graduation": "2029-06"
+  },
+  {
+    "id": "ucr15",
+    "field": "Humanities",
+    "source": "https://careers.ucr.edu/sites/default/files/2025-09/humanities_sample_resume_2025_1.pdf",
+    "sha256": "693a7a8612a50ea010da3faadeed3f95ee4e28a430bb212ccfb5bc5e46edd3af",
+    "degree": "Bachelor's",
+    "major": "History",
+    "graduation": "2026-06"
+  },
+  {
+    "id": "ucr17",
+    "field": "Marketing",
+    "source": "https://careers.ucr.edu/sites/default/files/2025-09/marketing_resume_sample_25-26-pdf.pdf",
+    "sha256": "9713b629038e025b240fcd1cb50a0c9a0f79aa5e66138f4bbad240d334a2f70e",
+    "degree": "Bachelor's",
+    "major": "Business Administration",
+    "graduation": "2026-06"
+  },
+  {
+    "id": "ucr18",
+    "field": "Mechanical Engineering",
+    "source": "https://careers.ucr.edu/sites/default/files/2025-09/mechanical_engineering_resume_25-26.pdf",
+    "sha256": "6f2ac09d6edf2de865123582bfba63b9d2359536fbcbee55437eefd625077bb4",
+    "degree": "Bachelor's",
+    "major": "Mechanical Engineering",
+    "graduation": "2026-06"
+  },
+  {
+    "id": "ucr23",
+    "field": "Psychology",
+    "source": "https://careers.ucr.edu/sites/default/files/2025-09/psychology_sample_2025.pdf",
+    "sha256": "583a41dfb7d211d6a33ea40eb78f66b674704c503e369b156fba10d9529dd96f",
+    "degree": "Bachelor's",
+    "major": "Psychology",
+    "graduation": "2027-06"
+  },
+  {
+    "id": "ucr26",
+    "field": "Statistics",
+    "source": "https://careers.ucr.edu/sites/default/files/2025-09/statistics_resume_25-26.pdf",
+    "sha256": "c98627ab3561f9ac2d6482fb7ee92314f7076f9ec112de992530493c4fcd5e44",
+    "degree": "Bachelor's",
+    "major": "Statistics",
+    "graduation": null
+  },
+  {
+    "id": "ucr41",
+    "field": "PhD Resume",
+    "source": "https://careers.ucr.edu/sites/default/files/2025-09/25-26_bcoe_phd_resume_sample.pdf",
+    "sha256": "db57452dae601ab8bdcb9615c9d1f0346d4a2244e2e683dd5a536d5e45dd06e1",
+    "degree": "PhD",
+    "major": "Electrical Engineering",
+    "graduation": "2025-06"
+  },
+  {
+    "id": "ucr44",
+    "field": "Master Resume (CS)",
+    "source": "https://careers.ucr.edu/sites/default/files/2025-09/25-26_bcoe_cs_resumme_sample.pdf",
+    "sha256": "645110da1f9d67b01a91b093e7dde7a637e123bcb9458071794260288e4a0c62",
+    "degree": "Master's",
+    "major": "Computer Science",
+    "graduation": null
+  },
+  {
+    "id": "ucr27",
+    "field": "Biology",
+    "source": "https://careers.ucr.edu/sites/default/files/2026-01/biology_resume_25-26.docx",
+    "sha256": "0395f9e7d1742c3476d3ec29e7847b0cdfcf3529c34578287e9c1d77b1ec8d7d",
+    "compare_with": "ucr05"
+  },
+  {
+    "id": "ucr28",
+    "field": "Computer Science",
+    "source": "https://careers.ucr.edu/sites/default/files/2026-01/computer_science_resume_25-26.docx",
+    "sha256": "0f4022856ac9ae8033357a52301da54fdacfb79c47f81d4400eb02fe531367ad",
+    "compare_with": "ucr10"
+  },
+  {
+    "id": "ucr29",
+    "field": "Humanities",
+    "source": "https://careers.ucr.edu/sites/default/files/2026-01/humanities_sample_resume_2025.docx",
+    "sha256": "76a87bc182b7c4d14c47cc307513c0e7102c7eb2e1176fb02cc6d8e3513bd06c",
+    "compare_with": "ucr15"
+  },
+  {
+    "id": "ucr30",
+    "field": "Marketing",
+    "source": "https://careers.ucr.edu/sites/default/files/2026-01/marketing_resume_sample_25-26.docx",
+    "sha256": "ae15fd50115ffca515cbb0c1be46b059192c478a3bccccc0e628458dbbb38414",
+    "compare_with": "ucr17"
+  },
+  {
+    "id": "ucr31",
+    "field": "Psychology",
+    "source": "https://careers.ucr.edu/sites/default/files/2026-01/psychology_sample_2025.docx",
+    "sha256": "da096dc2567016e7da16fa1114fe2a687510f4563f903513e8b18d80b1ec0774",
+    "compare_with": "ucr23"
+  },
+  {
+    "id": "scu00",
+    "field": "Accounting",
+    "source": "https://www.scu.edu/media/offices/career-center/job-prep-toolkit/resumes/undergraduate/Accounting_Resume.pdf",
+    "sha256": "d3533f8731f3a49eb8ad0330427dd5cf5d7e579fbfbf668508e2ce6a2a9afb5f",
+    "degree": "Bachelor's",
+    "major": "Accounting",
+    "graduation": null
+  },
+  {
+    "id": "scu01",
+    "field": "Anthropology",
+    "source": "https://www.scu.edu/media/offices/career-center/job-prep-toolkit/resumes/undergraduate/Anthropology_Resume.pdf",
+    "sha256": "c6588a935652ec1e451cc49a5437f7dd3131e21e00436e3c0e21320b8d4f0185",
+    "degree": "Bachelor's",
+    "major": "Anthropology",
+    "graduation": null
+  },
+  {
+    "id": "scu05",
+    "field": "Communication",
+    "source": "https://www.scu.edu/media/offices/career-center/job-prep-toolkit/resumes/undergraduate/Communication_Resume.pdf",
+    "sha256": "f05e99a93fdac0f4fc495f58482c1ed11c7233b1d00395647eb19052940b67f3",
+    "degree": "Bachelor's",
+    "major": "Communications",
+    "graduation": null
+  },
+  {
+    "id": "scu06",
+    "field": "Engineering",
+    "source": "https://www.scu.edu/media/offices/career-center/job-prep-toolkit/resumes/undergraduate/Engineering_Resume.pdf",
+    "sha256": "2743d360f491648d94122f75067d9f37e9c80e1c1d28eaf32b772220a7eda50a",
+    "degree": "Bachelor's",
+    "major": "Computer Engineering",
+    "graduation": null
+  },
+  {
+    "id": "scu09",
+    "field": "Counseling Psychology New Grad",
+    "source": "https://www.scu.edu/media/offices/career-center/job-prep-toolkit/resumes/graduate/counselingPsychologyNewGrad.pdf",
+    "sha256": "55f178df1898cf95091f26518a8d75ff5461dba21927baecab8a20f046fe8742",
+    "degree": "Master's",
+    "major": "Psychology",
+    "graduation": null
+  },
+  {
+    "id": "scu17",
+    "field": "Engineering (Not Experienced)",
+    "source": "https://www.scu.edu/media/offices/career-center/job-prep-toolkit/resumes/graduate/Engineering_NotExperienced.pdf",
+    "sha256": "74d164cdeaf99a6ac7c42c2eee9b9355a01431e4e5621429d58b92dcd7049ee3",
+    "degree": "Master's",
+    "major": "Computer Engineering",
+    "graduation": null
+  },
+  {
+    "id": "scu18",
+    "field": "Mechanical Engineering (Experienced)",
+    "source": "https://www.scu.edu/media/offices/career-center/job-prep-toolkit/resumes/graduate/MS-ME-Experienced.docx.pdf",
+    "sha256": "bd86b305cbe74f3ec87dbf90d95942385a234c7d3603fbe40e89dc5349005916",
+    "degree": "Master's",
+    "major": "Mechanical Engineering",
+    "graduation": null
+  },
+  {
+    "id": "scu22",
+    "field": "First Year",
+    "source": "https://www.scu.edu/media/offices/career-center/job-prep-toolkit/resumes/undergraduate/first-year.pdf",
+    "sha256": "e0f52ec4cbc3ea0662977a62777466892baa8de2cbe100b42ea1485a2c6a0b8b",
+    "degree": "Bachelor's",
+    "major": null,
+    "graduation": null
+  }
+]

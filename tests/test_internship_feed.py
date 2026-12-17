@@ -34,9 +34,10 @@ def test_only_official_job_paths_contribute_to_ranked_board_counts():
         listing(ASHBY, company_name="Acme"),
     ]
     expected = [
-        {"provider": "greenhouse", "board": "example_co", "company_name": "Example Corp", "count": 2},
-        {"provider": "lever", "board": "Acme", "company_name": "Acme", "count": 1},
-        {"provider": "ashby", "board": "acme", "company_name": "Acme", "count": 1},
+        {"provider": "greenhouse", "board": "example_co", "company_name": "Example Corp",
+         "count": 2, "data_internship": False},
+        {"provider": "lever", "board": "Acme", "company_name": "Acme", "count": 1, "data_internship": False},
+        {"provider": "ashby", "board": "acme", "company_name": "Acme", "count": 1, "data_internship": False},
     ]
     assert internship_feed._board_candidates(rows) == expected
     assert internship_feed._board_candidates(rows[::-1]) == expected
@@ -54,6 +55,41 @@ def test_newer_or_tied_closure_wins_over_an_open_duplicate():
     result = internship_feed._board_candidates(rows)
     assert [entry["provider"] for entry in result] == ["ashby"]
     assert internship_feed._board_candidates(rows[::-1]) == result
+
+
+@pytest.mark.parametrize("title", [
+    "Data Engineering Co-op", "Analytics Engineer Intern", "Data-Platform Intern",
+    "Data Infra Engineer Intern", "Intern, Data Warehouse", "BI Engineer Internship",
+    "Data Analyst Intern", "Business Intelligence Intern", "Intern - Data Analytics",
+])
+def test_data_rotation_hint_requires_an_explicit_internship_title(title):
+    [candidate] = internship_feed._board_candidates([
+        listing(title=title), listing(GREENHOUSE + "2", title="Designer Intern", date_posted=200),
+    ])
+    assert candidate["data_internship"] and candidate["count"] == 2
+    assert "title" not in candidate
+
+
+@pytest.mark.parametrize("title", [
+    None, [], "Data Center Intern", "Trading Analyst Intern", "Data Engineer",
+    "Machine Learning Intern", "Database Engineer Intern", "Data Analyst Intern " + "x" * 400,
+])
+def test_unrelated_or_bad_titles_keep_board_in_general_pool(title):
+    [candidate] = internship_feed._board_candidates([listing(category="AI/ML/Data", title=title)])
+    assert not candidate["data_internship"]
+
+
+def test_closed_hidden_and_revised_postings_cannot_reserve_a_rotation_slot():
+    rows = [
+        listing(title="Data Analyst Intern"),
+        listing(active=False),
+        listing(GREENHOUSE + "2", title="Data Analyst Intern", is_visible=False),
+        listing(GREENHOUSE + "3", title="Data Analyst Intern"),
+        listing(GREENHOUSE + "3", title="Design Intern", date_updated=101),
+    ]
+    [candidate] = internship_feed._board_candidates(rows)
+    assert candidate["count"] == 1 and not candidate["data_internship"]
+    assert internship_feed._board_candidates(rows[::-1]) == [candidate]
 
 
 def test_inactive_hidden_malformed_and_nonposting_links_are_ignored():
@@ -94,9 +130,10 @@ def mock_stream(monkeypatch, payload, status=200):
 
 
 def test_reads_directory_without_following_links_or_exposing_private_fields(monkeypatch):
-    mock_stream(monkeypatch, [listing(description="ignored", email="ignored")])
+    mock_stream(monkeypatch, [listing(description="ignored", email="ignored", title="Data Engineer Intern")])
     assert internship_feed.discover_boards(timeout=3) == [
-        {"provider": "greenhouse", "board": "example_co", "company_name": "Example Corp", "count": 1}
+        {"provider": "greenhouse", "board": "example_co", "company_name": "Example Corp",
+         "count": 1, "data_internship": True}
     ]
 
 

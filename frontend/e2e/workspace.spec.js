@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { Buffer } from "node:buffer";
 
 async function checkLayout(page, name) {
   await page.evaluate(() => document.fonts.ready);
@@ -44,22 +45,60 @@ test("creates a profile, ranks sample jobs and tracks an application across relo
   await expect(page.getByRole("button", { name: "Save profile" })).toBeEnabled();
   await page.reload();
   await page.getByRole("button", { name: "Fill example" }).click();
+  await page.locator("input[type=file]").setInputFiles({
+    name: "project-example.txt", mimeType: "text/plain",
+    buffer: Buffer.from([
+      "Private contact details", "Seeking a Software Engineering Intern position in Summer 2027.",
+      "Projects", "Campus Search", "- Built a Python and SQL search service for the campus library.",
+      "Course Notes", "- Designed a private notebook."
+    ].join("\n"))
+  });
+  await page.getByRole("button", { name: "Skip project Course Notes" }).click();
+  await page.getByRole("button", { name: "Add project Campus Search" }).scrollIntoViewIfNeeded();
+  await checkLayout(page, "project-review-mobile");
+  await page.getByRole("button", { name: "Accept all" }).click();
+  await expect(page.getByLabel("Target term")).toHaveValue("Summer 2027");
+  await expect(page.getByLabel("Additional background")).toHaveValue("");
+  await page.getByLabel("Available weeks").fill("12");
+  await page.getByLabel("Prior internship").selectOption("false");
+  await checkLayout(page, "projects-mobile");
+  const saved = page.waitForResponse((response) => response.url().endsWith("/me/profile") && response.request().method() === "PUT");
   await page.getByRole("button", { name: "Save profile" }).click();
+  const profile = await (await saved).json();
+  expect(profile.projects.map((project) => project.title)).toEqual(["Campus Search"]);
+  expect(profile.available_weeks).toBe(12);
+  expect(profile.prior_internship).toBe(false);
+  expect(profile.resume_text).toBe("");
+  await page.reload();
+  await expect(page.getByLabel("Selected projects").getByText("Campus Search")).toBeVisible();
   await page.getByRole("button", { name: "Find matches" }).click();
   const jobs = page.locator("#jobs");
   const first = jobs.locator("article").first();
   await expect(first.getByRole("heading")).toBeVisible();
   const title = await first.getByRole("heading").innerText();
+  await expect(first.getByText("Application priority", { exact: true })).toBeVisible();
+  await expect(first.getByText("Confidence", { exact: true })).toBeVisible();
+  const sort = jobs.getByRole("combobox", { name: "Sort" });
+  await sort.selectOption({ label: "More companies" });
+  await expect(sort).toHaveValue("companies");
   await checkLayout(page, "matches-mobile");
+  await sort.selectOption("recommended");
+  await expect(first.getByRole("heading")).toHaveText(title);
   await page.setViewportSize({ width: 1400, height: 950 });
   await checkLayout(page, "matches");
   await first.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByRole("dialog").getByText("Posting summary")).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("Match breakdown", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("Local role similarity", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("Campus Search", { exact: true })).toBeVisible();
+  await page.getByRole("dialog").getByText("Local role similarity", { exact: true }).scrollIntoViewIfNeeded();
+  await checkLayout(page, "project-evidence");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await first.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: "Saved 1" }).click();
   await expect(jobs.getByRole("heading", { name: title })).toBeVisible();
+  await expect(first.getByText("Application priority", { exact: true })).toBeVisible();
   await jobs.getByRole("button", { name: "Mark applied" }).click();
   await page.getByRole("button", { name: "Applied 1" }).click();
   await expect(jobs.getByRole("heading", { name: title })).toBeVisible();
@@ -72,4 +111,74 @@ test("creates a profile, ranks sample jobs and tracks an application across relo
   await jobs.getByRole("button", { name: "Show again" }).click();
   await expect(jobs.getByText("No hidden jobs yet.")).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("opts into focused matching and confirms the resume goal before running V4", async ({ page }) => {
+  // The demo uses one temporary account. Start from its saved profile or a
+  // fresh draft so this case can also run on its own.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  const edit = page.getByRole("button", { name: "Edit profile" });
+  const version = page.getByRole("switch", { name: "Use V4 matching" });
+  await expect(edit.or(version)).toBeEnabled();
+  if (await edit.isVisible()) await edit.click();
+  if (await version.getAttribute("aria-checked") !== "true") await version.click();
+  const goals = page.getByLabel("Selected preferred roles").getByRole("button");
+  for (let count = await goals.count(); count > 0; count--) await goals.first().click();
+  await expect(page.getByLabel("Visa sponsorship")).toBeVisible();
+  await checkLayout(page, "v4-goals-mobile");
+
+  const parsed = page.waitForResponse((res) => res.url().endsWith("/me/profile/resume?version=v4") && res.request().method() === "POST");
+  const resume = {
+    name: "embedded.txt", mimeType: "text/plain",
+    buffer: Buffer.from([
+      "Seeking an Embedded Software Engineering Intern role for Summer 2027.",
+      "Skills", "Python, SQL, C++"
+    ].join("\n"))
+  };
+  await page.locator("input[type=file]").setInputFiles(resume);
+  expect((await parsed).ok()).toBe(true);
+  await page.getByRole("button", { name: "Add profile details" }).click();
+  await expect(goals).toHaveCount(0);
+  const role = "Embedded Software Engineering Intern";
+  await expect(page.getByRole("checkbox", { name: "Software Engineering Intern", exact: true })).toHaveCount(0);
+  await page.getByRole("checkbox", { name: role, exact: true }).check();
+  await checkLayout(page, "v4-resume-review-mobile");
+  await page.getByRole("button", { name: "Use selected roles" }).click();
+  await expect(goals).toHaveCount(1);
+  await page.getByLabel("Visa sponsorship").selectOption("unknown");
+  const saved = page.waitForResponse((res) => res.url().endsWith("/me/profile") && res.request().method() === "PUT");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  const profile = await (await saved).json();
+  expect(profile.ranking_version).toBe("v4");
+  expect(profile.preferred_roles.map((item) => item.toLowerCase())).toEqual([role.toLowerCase()]);
+  expect(profile.sponsorship_status).toBe("unknown");
+  await page.reload();
+  await expect(page.getByText("V4 · Targeted")).toBeVisible();
+  await page.getByRole("button", { name: "Find matches" }).click();
+  await expect(page.getByLabel("Search coverage")).toContainText("Targeted search");
+  await checkLayout(page, "v4-coverage-mobile");
+
+  // Re-importing the same document must leave the single target intact.
+  await page.locator("input[type=file]").setInputFiles(resume);
+  await page.getByRole("button", { name: "Keep current roles" }).click();
+  await page.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await expect(goals).toHaveCount(1);
+
+  // The sample corpus has ML openings. Broaden the search by hand and
+  // verify the actual V4 decision survives a history reload.
+  const added = "Machine Learning Engineer Intern";
+  await page.getByRole("combobox", { name: "Preferred roles" }).fill(added);
+  await page.getByRole("option", { name: added, exact: true }).click();
+  await expect(goals).toHaveCount(2);
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await page.getByRole("button", { name: "Find matches" }).click();
+  const first = page.locator("#jobs article").first();
+  await expect(first.getByText("Direct match")).toBeVisible();
+  await expect(first.getByText("Application priority", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(first.getByText("Direct match")).toBeVisible();
+  await expect(first.getByText(added, { exact: true })).toBeVisible();
+  await first.scrollIntoViewIfNeeded();
+  await checkLayout(page, "v4-direct-mobile");
 });

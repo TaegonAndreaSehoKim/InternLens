@@ -1,0 +1,362 @@
+[
+  {
+    "job_id": "ashby_notion_43ffba97-b64a-4c6a-ac13-c803253c9413",
+    "title": "Software Engineering Intern, Frontend (Summer 2027)",
+    "fields": [
+      "frontend"
+    ],
+    "reason": "Ship user-facing web features and improve frontend performance and accessibility."
+  },
+  {
+    "job_id": "ashby_ramp_a13ae586-f4cb-4385-8822-c42b9b54ed74",
+    "title": "Software Engineering Intern, Frontend",
+    "fields": [
+      "frontend"
+    ],
+    "reason": "Create browser interfaces for business users using React and TypeScript."
+  },
+  {
+    "job_id": "ashby_skydio_89bb6fee-3cd2-4e0b-a1c2-c73de8c1f9bd",
+    "title": "Frontend Software Engineer Intern",
+    "fields": [
+      "frontend"
+    ],
+    "reason": "Develop a browser-based flight control interface with maps, video and telemetry."
+  },
+  {
+    "job_id": "ashby_ibotta_bc7c532d-931a-40fb-8c6c-b6939dd98582",
+    "title": "Information Security Intern",
+    "fields": [
+      "security"
+    ],
+    "reason": "Automate security checks and investigate alerts in the initial triage queue."
+  },
+  {
+    "job_id": "greenhouse_asteraearlycareer2027_4743021005",
+    "title": "CyberSecurity Engineer Intern",
+    "fields": [
+      "security"
+    ],
+    "reason": "Help manage system access and vulnerabilities and assist with incident response."
+  },
+  {
+    "job_id": "greenhouse_dvtrading_4736603005",
+    "title": "Security Engineer Intern - Summer 2027",
+    "fields": [
+      "security"
+    ],
+    "reason": "Support threat detection, assess operational risk and test security controls."
+  },
+  {
+    "job_id": "ashby_base-power_a8ee9a66-e90b-42c2-a4a2-28d997c3e8c7",
+    "title": "Embedded Software Engineering Intern",
+    "fields": [
+      "embedded"
+    ],
+    "reason": "Program battery and inverter controllers that react to grid conditions."
+  },
+  {
+    "job_id": "ashby_etched_699f3ab2-07e4-466c-9d76-3d4a3abb4ebc",
+    "title": "Firmware Intern",
+    "fields": [
+      "embedded"
+    ],
+    "reason": "Develop device drivers and startup firmware for AI accelerators."
+  },
+  {
+    "job_id": "greenhouse_astranis_4704569006",
+    "title": "Embedded Software Developer, Network/Payload Intern (Summer 2027)",
+    "fields": [
+      "embedded"
+    ],
+    "reason": "Write and test software on custom circuit boards for satellite payloads."
+  },
+  {
+    "job_id": "ashby_fab2_53f3fe23-9d2d-4eef-bd28-968d011f86c7",
+    "title": "Infrastructure Software Engineering Intern - Summer",
+    "fields": [
+      "devops"
+    ],
+    "reason": "Manage on-premises deployments using infrastructure as code and diagnose production failures."
+  },
+  {
+    "job_id": "greenhouse_icapitalnetwork_8958678002",
+    "title": "Platform Infrastructure - Summer 2027 Intern",
+    "fields": [
+      "devops"
+    ],
+    "reason": "Automate AWS deployments through GitLab and support cloud operations."
+  },
+  {
+    "job_id": "greenhouse_tenstorrentuniversity_5256686007",
+    "title": "AI Software Intern - Cloud, Infrastructure & Data Centre Deployment (USA)",
+    "fields": [
+      "devops"
+    ],
+    "reason": "Build delivery pipelines and automate the setup and health checks of production clusters."
+  },
+  {
+    "job_id": "greenhouse_andurilindustries_5270953007",
+    "title": "2027 Early Career Software Development in Test",
+    "fields": [
+      "qa"
+    ],
+    "reason": "Create automated UI and API tests, run them in CI and diagnose failures."
+  },
+  {
+    "job_id": "greenhouse_icapitalnetwork_8958724002",
+    "title": "Quality Assurance - Summer 2027 Intern",
+    "fields": [
+      "qa"
+    ],
+    "reason": "Develop enterprise software test suites and improve defect detection."
+  },
+  {
+    "job_id": "greenhouse_sharkninjaoperatingllc_4725867006",
+    "title": "Summer 2027: Software Development Test Engineering Co-op(May to August)",
+    "fields": [
+      "qa"
+    ],
+    "reason": "Write automated checks for connected robots and their companion applications."
+  },
+  {
+    "job_id": "ashby_first-resonance_56d901c8-ad63-4206-b5cb-b5691585b741",
+    "title": "Product Management Intern (Summer 2027)",
+    "fields": [
+      "product"
+    ],
+    "reason": "Interview factory software users, prioritize a change and deliver it with engineers."
+  },
+  {
+    "job_id": "greenhouse_pinterest_8443069",
+    "title": "Product Manager Intern 2027 (USA)",
+    "fields": [
+      "product"
+    ],
+    "reason": "Translate user needs into feature requirements and coordinate delivery with design and engineering."
+  },
+  {
+    "job_id": "greenhouse_smartsheetjobads_8457673",
+    "title": "Product Management Internship - AI Experiences Team",
+    "fields": [
+      "product"
+    ],
+    "reason": "Investigate AI feature adoption and propose a prototype and product direction."
+  },
+  {
+    "job_id": "ashby_notion_27090d0f-07d3-419b-adaa-837b5e22f947",
+    "title": "Software Engineering Intern, iOS (Summer 2027)",
+    "fields": [
+      "ios"
+    ],
+    "reason": "Improve native iOS architecture and developer tooling for the mobile platform."
+  },
+  {
+    "job_id": "ashby_ramp_b66be397-240b-41a6-9b05-493299b270a9",
+    "title": "Software Engineering Intern, iOS",
+    "fields": [
+      "ios"
+    ],
+    "reason": "Implement and release features in the company's iOS application."
+  },
+  {
+    "job_id": "greenhouse_verkada_5219131007",
+    "title": "Mobile Software Engineering Intern 2027",
+    "fields": [
+      "ios"
+    ],
+    "reason": "Build native mobile features, including an iOS development path in Swift."
+  },
+  {
+    "job_id": "greenhouse_stripe_8194287",
+    "title": "Data Analyst, Intern",
+    "fields": [
+      "analyst"
+    ],
+    "reason": "Analyze experiments, define business metrics and build reports and dashboards."
+  },
+  {
+    "job_id": "greenhouse_pinterest_8214783",
+    "title": "Sales Analytics Intern 2027 (USA)",
+    "fields": [
+      "analyst"
+    ],
+    "reason": "Measure sales performance and pipeline health and maintain business dashboards."
+  },
+  {
+    "job_id": "greenhouse_smartsheetjobads_8486422",
+    "title": "Revenue Operations Analytics Internship",
+    "fields": [
+      "analyst"
+    ],
+    "reason": "Analyze trends in bookings, retention and conversion for revenue planning."
+  },
+  {
+    "job_id": "ashby_base-power_1b275bc7-7ea3-49f2-a41a-209431458d36",
+    "title": "Accounting Intern",
+    "fields": [
+      "accounting"
+    ],
+    "reason": "Record journal entries and reconcile payables and receivables at close."
+  },
+  {
+    "job_id": "greenhouse_asteraearlycareer2027_4732412005",
+    "title": "Finance Intern (Accounting)",
+    "fields": [
+      "accounting"
+    ],
+    "reason": "Assist with ledger reconciliation, reporting and financial controls."
+  },
+  {
+    "job_id": "greenhouse_dvtrading_4761840005",
+    "title": "Accounting Intern - Summer 2027",
+    "fields": [
+      "accounting"
+    ],
+    "reason": "Support payment processing, account reconciliation and monthly closing for a trading firm."
+  },
+  {
+    "job_id": "ashby_base-power_fe71e011-a23a-4651-8f8a-9c0fcb5f1f22",
+    "title": "Sales Intern",
+    "fields": [
+      "sales"
+    ],
+    "reason": "Develop leads and maintain customer relationships through direct outreach and HubSpot."
+  },
+  {
+    "job_id": "greenhouse_airbnb_8372095",
+    "title": "Sales Development Intern, Services, Italy",
+    "fields": [
+      "sales"
+    ],
+    "reason": "Prospect potential hosts in Italy, pitch services and convert prospects into applicants."
+  },
+  {
+    "job_id": "greenhouse_smartsheetjobads_8486460",
+    "title": "Sales Internship - Go-To-Market Team",
+    "fields": [
+      "sales"
+    ],
+    "reason": "Research prospects and practice customer conversations with an account executive."
+  },
+  {
+    "job_id": "ashby_etched_dc036272-19b8-464f-a22d-2505c14b5270",
+    "title": "People Operations Intern",
+    "fields": [
+      "hr"
+    ],
+    "reason": "Coordinate employee onboarding, staffing handoffs and personnel record audits."
+  },
+  {
+    "job_id": "greenhouse_asteraearlycareer2027_4732420005",
+    "title": "HR Operations Intern",
+    "fields": [
+      "hr"
+    ],
+    "reason": "Resolve employee system discrepancies and track internal HR service requests."
+  },
+  {
+    "job_id": "greenhouse_sharkninjaoperatingllc_4726471006",
+    "title": "Spring 2027: Early Talent Access CO-OP (January to June)",
+    "fields": [
+      "hr"
+    ],
+    "reason": "Review applications, coordinate interviews and organize campus recruiting events."
+  },
+  {
+    "job_id": "greenhouse_airbnb_8360382",
+    "title": "Legal Intern, Tax",
+    "fields": [
+      "legal"
+    ],
+    "reason": "Work with in-house tax counsel on legal projects for the tax department."
+  },
+  {
+    "job_id": "greenhouse_airbnb_8431495",
+    "title": "Legal Intern, Privacy",
+    "fields": [
+      "legal"
+    ],
+    "reason": "Research privacy obligations and help review proposed privacy agreements."
+  },
+  {
+    "job_id": "greenhouse_airbnb_8431597",
+    "title": "Legal Intern, General Counsel",
+    "fields": [
+      "legal"
+    ],
+    "reason": "Handle assignments spanning several legal specialties and present findings to counsel."
+  },
+  {
+    "job_id": "ashby_regent_24eb1938-a13b-4933-ba71-9e03ef740ec1",
+    "title": "Supply Chain Intern",
+    "fields": [
+      "supply"
+    ],
+    "reason": "Improve purchasing procedures, supplier records and vendor scorecards."
+  },
+  {
+    "job_id": "greenhouse_andurilindustries_5255827007",
+    "title": "2027 Supply Chain Intern",
+    "fields": [
+      "supply"
+    ],
+    "reason": "Identify material shortages and supplier risks and improve procurement planning."
+  },
+  {
+    "job_id": "greenhouse_astranis_4725805006",
+    "title": "Procurement Intern (Winter 2027)",
+    "fields": [
+      "supply"
+    ],
+    "reason": "Assist with requests for quotes and purchase orders and document supplier terms."
+  },
+  {
+    "job_id": "ashby_astro-mechanica_0916ad59-846f-4635-a68a-276da216a906",
+    "title": "Electrical/Avionics Engineering Intern",
+    "fields": [
+      "electrical"
+    ],
+    "reason": "Design avionics boards and build electrical systems for flight and ground testing."
+  },
+  {
+    "job_id": "ashby_starfish-space-inc_b7507c26-5153-4cb7-a754-683218178a4c",
+    "title": "Electrical Engineering Intern",
+    "fields": [
+      "electrical"
+    ],
+    "reason": "Develop circuit schematics and PCB layouts and test prototype spacecraft electronics."
+  },
+  {
+    "job_id": "greenhouse_doordashusa_8274095",
+    "title": "Electrical Engineer, Intern - Labs (Summer 2027)",
+    "fields": [
+      "electrical"
+    ],
+    "reason": "Build delivery vehicle electronics such as a charger, motor controller or power test bench."
+  },
+  {
+    "job_id": "ashby_astro-mechanica_746a6647-a07d-41ef-91e4-0dfe3a10800b",
+    "title": "Airframe/Structures Engineering Intern",
+    "fields": [],
+    "reason": "Analyze and fabricate aircraft structures using CAD and finite element methods. The structures are airframes."
+  },
+  {
+    "job_id": "ashby_regent_068d624a-7ff2-4023-b98c-0de32a84a03a",
+    "title": "Quality Intern",
+    "fields": [],
+    "reason": "Audit manufacturing gauges and consolidate their calibration records. This is physical metrology."
+  },
+  {
+    "job_id": "ashby_regent_f2a3c474-c7e6-47b5-bf78-1ebbf3298526",
+    "title": "Human Factors Intern (Summer)",
+    "fields": [],
+    "reason": "Design crew interfaces and study operator usability. This is human factors design."
+  },
+  {
+    "job_id": "lever_tri_44812007-50a8-49e6-87ed-3fac9fa6b418",
+    "title": "Accelerated Science Intern, Bridging Atomistic Modeling to Real Electrochemical Systems",
+    "fields": [],
+    "reason": "Simulate catalysis in electrochemical materials using atomistic models. The research concerns physical chemistry."
+  }
+]

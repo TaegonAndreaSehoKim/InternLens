@@ -62,6 +62,34 @@
 .score-dial.moderate { --tone: #ce8c36; }
 .score-dial.weak { --tone: #a45f74; }
 .score-dial strong { font-size: 23px; font-variant-numeric: tabular-nums; }
+.score-guide { margin-top: 12px; font-size: 13px; }
+.score-guide p { margin-top: 6px; max-width: 78ch; }
+.assessment { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; padding: 12px 14px; background: #f6f8f7; border-radius: 12px; margin-top: 14px; }
+.assessment dt { font-size: 12px; }
+.assessment dd { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 14px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.assessment .eligible { color: var(--green); }
+.assessment .needs_verification { color: var(--warm); }
+.assessment .blocked { color: #914255; }
+.priority-band { border-radius: 5px; padding: 0 6px; color: #355067; background: #e5edf4; }
+.priority-band.band-A { color: #fff; background: var(--green); }
+.priority-band.band-B { color: #056453; background: #d9f0e9; }
+.priority-band.band-D { color: #5b5e63; background: #e8ebec; }
+.posting-deadline { margin-top: 8px; font-size: 13px; }
+.posting-deadline time { color: var(--ink); font-weight: 600; }
+.priority-factors { display: flex; gap: 6px; flex-wrap: wrap; }
+.priority-factors span { background: #eff3f4; margin-top: 6px; padding: 4px 8px; border-radius: 6px; font-size: 13px; }
+.feedback-adjustment { margin-top: 8px; }
+.assessment-evidence { display: grid; gap: 16px; margin-top: 16px; font-size: 14px; }
+.role-evidence { display: flex; gap: 10px 32px; flex-wrap: wrap; margin-bottom: 5px; }
+.role-evidence dd { font-weight: 650; }
+.assessment-evidence .evidence-rows { margin-block: 6px 0; list-style: none; padding: 0; color: var(--ink); }
+.evidence-rows li { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; padding-block: 8px; border-bottom: 1px solid var(--line); }
+.evidence-rows .met { color: var(--green); }
+.evidence-rows .review { color: var(--warm); }
+.assessment-evidence p { font-size: 13px; margin-top: 4px; }
+.assessment-evidence ul { margin: 6px 0; padding-left: 18px; }
+.assessment-evidence .skill-chip-row.gaps > * { color: var(--warm); background: #fff3dc; }
+.assessment-evidence .skill-chip-row.gaps button { display: inline-flex; font-size: 13px; padding: 5px 9px; min-height: 36px; border-color: #edd9b8; }
 .signal-snapshot { gap: 8px 18px; margin-top: 16px; }
 .signal-snapshot > div { display: grid; font-size: 13px; }
 .signal-snapshot span { color: var(--muted); font-size: 12px; }
@@ -96,7 +124,12 @@
 .detail-content ul, .evidence-grid ul { padding-left: 18px; margin: 6px 0; color: var(--muted); }
 .detail-description { margin-top: 10px; }
 .detail-decision-tags .gap { color: var(--warm); background: #fff3dc; }
+@media (max-width: 1100px) {
+  .assessment { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 610px) {
+  .assessment { gap: 8px; padding: 10px; }
+  .assessment dd { font-size: 13px; }
   .filter-bar { gap: 5px; }
   .filter-bar button { padding: 7px 8px; font-size: 12px; gap: 4px; }
   .job-heading { gap: 10px; grid-template-columns: 1fr auto; }
@@ -113,3 +146,24 @@
   .modal-heading h2 { font-size: 21px; }
   .match-signal-grid, .evidence-grid, .detail-signal-columns { grid-template-columns: 1fr; }
 }
+
+.role-coverage {
+  padding: 15px 18px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--green);
+  border-radius: 12px;
+  background: white;
+  font-size: 14px;
+}
+.role-coverage > strong { color: var(--green); }
+.role-coverage a { display: inline-block; margin-top: 12px; font-weight: 650; color: var(--green); text-decoration: underline; }
+.role-coverage p { margin-top: 4px; }
+.role-coverage details { margin-top: 8px; font-size: 13px; }
+.role-groups, .role-relation { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.role-groups button { font-size: 13px; min-height: 36px; padding: 7px 10px; }
+.role-groups button[aria-pressed=true] { background: var(--mint); border-color: #85cdbb; color: #075144; }
+.role-relation { font-size: 14px; color: var(--ink); }
+.role-relation strong { font-size: 13px; border-radius: 6px; padding: 3px 7px; color: #355067; background: #edf3f9; }
+.role-relation.direct strong { color: #076152; background: var(--mint); }
+.role-relation.uncertain strong { color: var(--warm); background: #fff3dc; }

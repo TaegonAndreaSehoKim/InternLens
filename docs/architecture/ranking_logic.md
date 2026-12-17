@@ -1,89 +1,111 @@
 # Ranking logic
 
-InternLens answers three questions for each job. How closely does it match the profile? Does the posting contain an eligibility blocker? Where should it appear among the other recommendations? A high fit score can coexist with a `Skip` label.
+The [CLI](../../scripts/run_baseline.py) and [API](../../src/api/app.py) share [the shortlist pipeline](../../src/ranking/pipeline.py). Version `v3` answers three separate questions for every active job.
 
-The CLI and API both call [`build_shortlist`](../../src/ranking/pipeline.py). It ranks the loaded jobs, optionally applies feedback, filters the list, excludes specified IDs and finally takes the first `top_k` results. [Acquisition](source_acquisition_strategy.md) decides which openings enter a published snapshot. The [loader](../../src/preprocessing/job_parser.py) handles duplicate records and excludes expired jobs by default.
+| Question | Result | How to interpret it |
+| --- | --- | --- |
+| Does this work suit the candidate? | `score`, `confidence`, `evidence_coverage` | Profile fit on a 0–100 scale and the evidence behind it. The score has no probabilistic interpretation. |
+| Can the candidate apply? | `eligibility_status`, `blocking_issues`, `verification_issues` | Explicit conflicts and requirements the candidate needs to confirm. |
+| What should the candidate do first? | `priority_score`, `priority_band`, `action_label` | Application order after practical constraints, timing and feedback. |
 
-## Fit score
+These are local rules. They use the supplied profile and job snapshot without sending résumé text to a model. [Acquisition](source_acquisition_strategy.md) and [loading](../../src/preprocessing/job_parser.py) control availability, expiration and duplicate suppression before ranking.
 
-[`score_job`](../../src/ranking/baseline_scorer.py) computes a weighted sum of seven values between 0 and 1. It bounds the sum to that interval, multiplies by 100 and rounds to two decimal places. The `component_scores` object contains the individual values rounded to four decimal places.
+## V4 preview
 
-| Component | Weight | Evidence |
+V3 remains the default. Turn on **Role-focused matching** in the profile editor or run `scripts/run_demo.py --v4` with the project interpreter. To return to V3, turn off the switch, complete the required profile fields and save. Existing runs retain their original results. See [evaluation notes](ranking_evaluation.md#v4-comparison).
+
+- **Confirm goals separately.** The [V4 parser](../../src/preprocessing/resume_parser.py) reads education, skills and experience across TXT, Markdown, PDF and DOCX. **Add profile details** accepts facts and project cards. Users confirm goals and preferences separately. An empty set of goals starts exploration. Partial profiles can be saved.
+- **Identify work.** The [catalog](../../src/ranking/role_catalog.py) maps explicit goals, aliases and titles to stable IDs. [Work classification](../../src/ranking/role_match.py) uses title specificity and combinations of duty phrases. A general developer opening does not satisfy an embedded goal just because the applicant knows C++. Mixed duties can support a second specialty. Ambiguous work is counted separately. These rules primarily cover English.
+- **Limit scope.** Targeted runs retain direct matches by default. Users can include adjacent work in a separate group. Feedback respects the chosen scope. V4 removes blocked and previously excluded postings before similar-result suppression. Location and title variants stay distinct.
+- **Set priority.** V4 keeps the six weights below. An A requires a direct match, sufficient evidence, all recognized mandatory skill groups and no outstanding verification. An unconfirmed sponsorship policy for a candidate needing sponsorship, or missing education for a degree-specific role, requires review. A term conflict blocks only in strict mode. A season alone in a title can establish a conflict. An undated season mentioned only in the description may go undetected. Verification, exploration and adjacent matches cap priority at 69.
+- **Reuse public evidence.** Bounded process-local caches index posting text, including qualification and sponsorship clauses. Applicant facts, feedback, timing checks and eligibility decisions are evaluated per request.
+
+The remaining sections describe V3 unless a V4 override is specified above. See [V4 profile and run fields](schema.md#v4-profile-and-run-fields).
+
+## Profile fit
+
+The [scorer](../../src/ranking/baseline_scorer.py) combines six components. Each observed component ranges from 0 to 1. Weights stay fixed so that one recognizable preferred skill can contribute at most ten points even when a posting has few details.
+
+| Component | Points | Evidence |
 | --- | ---: | --- |
-| `skill_score` | 35% | The share of weighted job skills in the candidate's skill set. |
-| `qualification_coverage_score` | 17% | Coverage of recognized required and preferred skills. |
-| `role_score` | 18% | The best match between the title and a preferred role. |
-| `major_score` | 12% | Distinct keywords associated with the candidate's majors. |
-| `location_score` | 8% | Any matching geographic or work arrangement preference. |
-| `freshness_score` | 4% | Age of the posting at the shared evaluation time. |
-| `internship_bonus` | 6% | Explicit internship label (1), description evidence alone (0.33) or neither (0). |
+| `role_score` | 30 | Best alignment with a stated target role, using title terms, job families and work described in responsibilities. |
+| `required_skill_score` | 25 | Share of independent mandatory requirements covered. An explicit group of alternatives counts once. |
+| `experience_score` | 20 | 10 neutral points plus up to 10 points for the strongest project that supports this particular opening. |
+| `preferred_skill_score` | 10 | Fraction of distinct recognized preferred skills matched after excluding repeats from the required set. |
+| `major_score` | 10 | An explicit match in the title, team, qualifications or employment type gets full credit. Related terms score up to 0.85. |
+| `industry_score` | 5 | An explicit matching industry scores 1. A matching team, department or title can supply weaker evidence worth 0.6 when metadata is unavailable. |
 
-### Skills and qualifications
+### Missing evidence
 
-[Shared text matching](../../src/ranking/signals.py) recognizes whole terms, prefers the longest phrase and maps aliases to canonical skills. For example, `ML` maps to `machine learning` and `Torch` to `pytorch`. In a profile `CV` means computer vision. Free text can use the same abbreviation for a résumé, so a mention of `CV` alone contributes no job skill.
+`evidence_coverage` is the share of total weight with an observed value. An unknown dimension contributes half its weight. Known mismatches contribute zero. When nothing can be evaluated, both coverage and fit are zero. The scorer rounds the final sum to two decimals.
 
-1. If a qualification field contains recognized skills, use those fields alone for skill matching. Each required skill weighs 1.00 and each preferred skill weighs 0.55. A repeated skill keeps its highest weight.
-2. Otherwise, a technical, data, engineering or research title can enable fallback matching. Title skills weigh 0.70 and description skills weigh 0.35. Without usable evidence the skill score is zero.
-3. Compute qualification coverage separately. When both sets contain skills, required coverage contributes 80% and preferred coverage 20%. A single populated set supplies the entire value. Both sets empty gives 0.50.
-4. Order matches and gaps by decreasing weight, then alphabetically. Report at most four gaps. In fallback mode, only missing title skills appear as gaps.
+For example, a candidate matches the exact target role, two out of three required skills and the stated major. They match no listed preferences and have no project or industry evidence. The score is `30 + 25 × 2/3 + 10 + 0 + 20/2 + 5/2 = 69.17`. Coverage is 75%. Leaving the role blank removes it from coverage and replaces its 30 points with 15.
 
-For example, a job requires Python and SQL and prefers Docker. A candidate with Python and Docker covers `1.55 / 2.55` of the skill weight (0.6078). The separate qualification score is `0.8 × 0.5 + 0.2 × 1 = 0.60`. SQL appears as a gap.
+`confidence` describes how much evidence was available. High requires at least 60% coverage and two recognized required skills. Medium requires two required skills, one required skill plus an assessed role, or 45% coverage plus matched project evidence. Other cases are low. A high-confidence mismatch is possible.
 
-### Role, major and location
+### Text evidence
 
-- **Role.** The scorer measures the fraction of each preferred role's tokens present in the title. It removes terms such as `intern`, seasons and years, and normalizes variants such as `engineering` and `developer` to `engineer`. Partial overlap consisting only of generic terms like `engineer` or `analyst` earns no credit. An open role search receives 1.0.
-- **Major.** The scorer uses `majors` with `major` as a fallback. It looks for a mapped keyword in the title, team, qualifications or employment type, or a named major in the description. With this evidence, matching keywords across those fields and the description score `min(1, 0.35 + 0.13 × distinct matches)`. No matches gives zero. Missing majors or `other` alone gives 0.50.
-- **Location.** Any matching preference scores 1.0. A geographic preference must match a normalized sequence of whole words. Work modes such as `hybrid` use `remote_status` or a location consisting of a work mode. No preferences gives 1.0 and a mismatch gives zero.
+- [Shared skill matching](../../src/ranking/signals.py) recognizes whole phrases and aliases. It distinguishes the SKILL programming language from the noun “skill.” [Qualification processing](../../src/preprocessing/job_requirements.py) separates embedded preference sections before scoring. A field of study alone supplies major evidence. Technical titles and descriptions can provide fallback matches when structured skills are absent. These cannot establish required skill coverage.
+- [Role matching](../../src/ranking/semantics.py) combines title rules with local explicit semantic analysis. Each role has a short reference document covering responsibilities, tools and artifacts. Binary word and word-pair frequencies and inverse document frequency project text onto these role dimensions. The scorer combines normalized title and duty vectors at a 2:1 ratio and compares them with career goals by cosine. `semantic_similarity` exposes the strongest similarity on a 0–1 scale. This fixed English vocabulary requires no external service or model downloads.
+- The strongest compatible role determines the role score. A matching family and complete title overlap earn 1. A family match otherwise earns 0.8 plus up to 0.18 for similarity. Adjacent fields receive smaller scores. Unclassified roles can earn partial credit from responsibilities. Specific goals take precedence over a generic software title for specialized openings such as iOS. Conflicting specialties can result in Skip even with shared programming languages. A role mismatch is separate from an eligibility blocker.
+- Data platform, warehouse, BI development and infrastructure titles count as data engineering. A broad data title needs concrete work evidence, such as pipeline development. A data center role is a separate specialty. Model training gets limited adjacent credit for engineering or BI searches. An analyst title with little supporting work stays below the immediate application threshold. Complementary reporting, metrics and analysis tasks can support a secondary analytics match even when the primary specialty differs.
+- [Resume extraction](../../src/preprocessing/resume_projects.py) groups project, research and work entries before identifying tools. Saved project selections take precedence over a manually entered background. For each entry, [evidence scoring](../../src/ranking/evidence.py) combines the cosine similarity of its work to the posting (55%) with shared tools (45%, up to three). An entry without a shared tool requires cosine similarity of 0.65 and has a strength cap of 0.45. The three strongest can appear in details. The highest strength determines experience credit. Missing or unrelated projects remain neutral. The UI identifies reported measurements like latency reductions without awarding points for the presence of numbers.
+- A profile's overall employment duration cannot establish time spent in a specific domain. Specialized experience requirements may still need verification.
+- Empty role preferences, unrecognized qualification sets, no project evidence, an unspecified major and unavailable industry context can all leave components unassessed. `component_scores` omits unavailable fit dimensions. Legacy diagnostics such as `skill_score`, `qualification_coverage_score`, `location_score`, `freshness_score` and `internship_bonus` add no points to fit.
 
-### Posting age and availability
+## Eligibility and application timing
 
-Greenhouse uses `first_published` with `updated_at` as a fallback. Lever uses `createdAt` and Ashby uses `publishedAt`. All jobs in one ranking run share an evaluation time.
+The [eligibility checks](../../src/ranking/eligibility.py) separate explicit exclusions from unresolved questions. A blocker takes precedence. Both lists remain available when both occur.
 
-| Age in whole days | 0–14 | 15–45 | 46–90 | 91–180 | 181+ | Missing or unreadable date |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `freshness_score` | 1.00 | 0.75 | 0.45 | 0.20 | 0.00 | 0.50 |
-
-Future dates count as zero days old. A new source check updates `fetched_at`. It leaves the age calculation tied to `posting_date`. The snapshot fields `freshness_days` and `expires_at` govern how long the record stays available.
-
-## Blockers
-
-The scorer records each applicable constraint in `blocking_issues`. Any blocker forces `Skip` while preserving the fit score.
-
-- A candidate needs sponsorship and the posting explicitly rules it out. Unknown policy and phrases such as “no sponsorship required” leave this check clear.
-- The posting lacks both an internship label and a recognized description signal. [Shared patterns](../../src/preprocessing/internship_signals.py) cover internships, co-ops, multilingual labels and direct offers. The scorer also recognizes phrases such as “intern cohort.”
-- The title signals seniority and neither title nor employment type explicitly identifies an internship. Description evidence alone cannot override this blocker.
-- A required PhD conflicts with the candidate's degree. [Degree and sponsorship checks](../../src/preprocessing/job_requirements.py) distinguish explicit requirements from preferences, incidental mentions and alternative degrees such as a master's or PhD.
-- The posting mentions graduation and years, but none of the years falls within one year of the candidate's graduation year. This check uses years and skips missing candidate dates.
-
-## Action labels
-
-The scorer requires at least one matched skill, a stated preferred role with a score of at least 0.20, or a major keyword match scoring at least 0.35. Defaults from an open search cannot satisfy that rule on their own.
-
-It also checks whether the role falls outside the candidate's target fields. For example, a marketing internship can fall outside an engineering search, while a software internship can fall outside a business-only search even when the candidate knows SQL. Majors, preferred roles and target industries inform these checks. A complete match to a stated preferred role bypasses the field checks. Eligibility blockers still apply.
-
-| First applicable condition | Label |
+| Status | Examples |
 | --- | --- |
-| A blocker, a role outside the target fields, or no relevance evidence | `Skip` |
-| Base score of at least 70 | `Apply Now` |
-| Base score of at least 45, or an explicit internship label at a lower score | `Apply Later` |
-| All remaining roles | `Skip` |
+| `blocked` | Non-internship, senior role, sponsorship explicitly unavailable when required, incompatible degree or graduation window, confirmed experience shortfall against a mandatory minimum, passed deadline. |
+| `needs_verification` | Unknown sponsorship policy when required, enrollment or return to school, GPA, work authorization, unclear experience, on-site availability or a required duration. |
+| `eligible` | No detected blocker or outstanding check. The original posting remains authoritative. |
 
-## Feedback and ordering
+Graduation dates bind to graduation or class-year phrases. Internship start years do not set graduation limits. Zero years of experience is also the profile default, so an apparent shortfall with this value prompts a check.
 
-[Feedback reranking](../../src/ranking/feedback_reranker.py) uses the last supplied event per known job. It ignores events for jobs outside the loaded corpus and skips a job's own event when scoring that job. The CLI accepts `--feedback-path`. Stored-profile recommendations use available feedback by default.
+An optional target term, available weeks, prior internship history and declared work-authorized countries refine eligibility. A positive country match can resolve a basic work-authorization check. Citizenship, residency, security clearances and permits are evaluated separately. Missing confirmations prompt review. A definite term or duration conflict can block a job.
 
-For each feedback job, similarity combines the share of its distinctive title tokens (40%) and skill tokens (60%) shared with the current posting. Skill extraction uses the title, both qualification fields and description on both sides. Each similarity receives a multiplier of 1.0 for `applied`, 0.5 for `saved` or −0.75 for `skipped`.
+The scorer uses `application_deadline` or `valid_through` first, then explicit deadline phrases in the description. Date-only cutoffs include the full day and are returned as the next midnight UTC. `expires_at` controls snapshot availability separately. A run uses one shared evaluation time.
+
+## Application priority
+
+[Priority](../../src/ranking/priority.py) starts with fit and adds the following adjustments. `priority_factors` records the individual values.
+
+| Factor | Points |
+| --- | --- |
+| [Location or work mode](../../src/ranking/location.py) | Matched +3, open 0, unknown −2, mismatch −6. State codes and names share a representation. A limited city lookup handles common US locations. |
+| Posting age | +2 for 0–14 days, +1 for 15–45, −0.2 for 46–90, −1.2 for 91–180, −2 thereafter. Missing dates give 0. |
+| Deadline | +4 with up to seven days remaining. |
+| Verification | −4 per outstanding question, up to a 12-point reduction. |
+| Confidence | High 0, medium −2, low −5. |
+
+The scorer clamps priority to the range from zero through `priority_ceiling`. `priority_limit_reasons` explains each restriction.
+
+- A blocker, an unrelated field or insufficient relevance sets a ceiling of 0. Shared generic tools alone cannot qualify a job for a different target field.
+- The ceiling is 69 for low confidence, fit below 60, a location mismatch, insufficient role or qualification evidence, or unresolved checks beyond sponsorship. Unknown sponsorship alone still reduces priority and stays visible even on an A result.
+- Otherwise the ceiling is 100. Strong evidence requires a role signal of at least 0.75, or an open role preference with major or project alignment and two matched required skills. It also requires at least 60% required skill coverage and either two matched requirements, supporting project evidence, or an exact role match with major alignment.
+
+| Final priority | Band | Action |
+| ---: | --- | --- |
+| 70–100 | A | Apply Now |
+| 55 to below 70 | B | Apply Later |
+| 35 to below 55 | C | Apply Later |
+| Below 35 | D | Skip |
+
+### Feedback and ordering
+
+[Feedback](../../src/ranking/feedback_reranker.py) uses the last event per known posting and ignores a job's own event. Similarity combines distinctive title tokens (40%) and recognized skills (60%). The multipliers for applied, saved and skipped are 1, 0.5 and −0.75.
 
 `adjustment = 15 × sum(similarity × multiplier) / max(1, sum(similarity))`
 
-The adjustment is limited to keep `reranked_score` within 0–100. The three strongest contributions can appear in `feedback_explanations`. The base score, action label and blockers stay unchanged.
+The adjustment respects the priority ceiling and zero floor. The ranker recalculates the band and action after feedback, preserving fit and eligibility. `reranked_score` is a compatibility alias for adjusted priority on V2, V3 and V4 results. Up to three contributions appear in `feedback_explanations`.
 
-Sort order starts with `Apply Now`, `Apply Later` and `Skip`. Within a label, the scorer groups results by blocker category (clear, degree or timing, non-internship, seniority, other), then fewer blockers. It next prefers stronger internship evidence, higher reranked or base score, greater freshness and finally alphabetical title order.
+The underlying order starts with the action, then blocker category and count, descending priority, fit and posting freshness, then title and ID. At 69, the review ceiling, a direct role score of at least 0.8 breaks ties before fit. [Filters](../../src/ranking/output_filters.py) operate on that order. `--eligible-only` keeps jobs without blockers, including open verification questions. `--applyable-only` removes every `Skip`. V3 similar-result suppression can merge roles across locations. V4 keeps differing location, role ID and title variants separate. Stored-profile runs exclude dismissed and applied jobs by default. Overview counts cover the filtered list before `top_k`.
 
-## Filters and explanations
+The CLI and API apply a final employer diversity pass after exclusions and before truncation. In each of the first ten positions, a repeat employer can give way to a less frequent one among the next ten. Every displaced job must be within four priority points and five fit points of the candidate or score lower. A move preserves band and action. It cannot displace a direct match with an adjacent match, replace confirmed eligibility with uncertainty, override stronger feedback or pass an earlier known deadline. Scores, counts, skipped jobs and the order within an employer stay intact.
 
-[Output filters](../../src/ranking/output_filters.py) run after sorting. `--eligible-only` removes jobs with blockers. `--applyable-only` removes every `Skip`, including eligible roles with weak relevance. `--suppress-similar-results` keeps the first matching result for an employer when source and role metadata are compatible and URLs match or title token similarity reaches 0.90. This option can collapse roles across locations.
+The optional **More companies** sort cycles through employers within each priority band of the returned results. It can make larger tradeoffs than **Recommended**. Choose **Highest priority** for numerical order. The curated benchmark and eight-resume audit measure the underlying ranker before the diversity pass. The general and later employer panels use the shared shortlist pipeline.
 
-Stored-profile requests exclude dismissed and applied jobs by default after filtering. The API computes the overview from the full visible list before truncation. Its typical response includes `recommendation`, `fit_level`, `eligibility_status`, `summary`, `why_apply` and `watchouts`. Set `include_debug` to `true` to inspect the underlying score, component values, action label, matches, gaps, reasons, blockers and any feedback adjustments. The CLI JSON export also contains scoring details.
-
-See [ranking evaluation](ranking_evaluation.md) for deterministic checks and live corpus review.
+The dashboard shows the original assessment on stored runs. Older results use their saved version and omit unavailable evidence. Run a new search to evaluate a saved profile with the current rules. See the [API schema](schema.md) and [evaluation protocol](ranking_evaluation.md).

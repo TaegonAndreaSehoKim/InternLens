@@ -1,0 +1,249 @@
+[
+  {
+    "job_id": "ashby_ramp_acf6b28d-767f-483f-8ff2-114620cd7e04",
+    "title": "Software Engineering Intern, Backend",
+    "company": "Ramp",
+    "fields": [
+      "backend"
+    ],
+    "rationale": "Build scalable production systems for payments and other Ramp products, using a server stack that includes Flask and PostgreSQL."
+  },
+  {
+    "job_id": "greenhouse_astranis_4705214006",
+    "title": "Software Engineer Backend Intern (Summer 2027)",
+    "company": "Astranis",
+    "fields": [
+      "backend"
+    ],
+    "rationale": "Implement Python services for autonomous satellite control and telemetry monitoring with databases and streaming systems."
+  },
+  {
+    "job_id": "ashby_bedrock-robotics_8927dd7e-a48d-49a2-92eb-09ec059432f4",
+    "title": "2027 Internship Software Engineer, Fleet Platform",
+    "company": "Bedrock Robotics",
+    "fields": [
+      "backend"
+    ],
+    "rationale": "Own the data layer, backend and interfaces of an internal tool for managing deployed construction robots."
+  },
+  {
+    "job_id": "ashby_ibotta_666cac72-9e06-46ee-aea0-576f766338b2",
+    "title": "Data Engineering Intern",
+    "company": "Ibotta",
+    "fields": [
+      "data"
+    ],
+    "rationale": "Build secure cross-cloud data sharing and deploy governed data infrastructure on Databricks and AWS."
+  },
+  {
+    "job_id": "ashby_ibotta_3a27a6fc-5d2c-4b88-8b19-8f9f7094f899",
+    "title": "Business Intelligence Intern",
+    "company": "Ibotta",
+    "fields": [
+      "data"
+    ],
+    "rationale": "Run exploratory analyses and build, migrate and validate Looker and Databricks dashboards."
+  },
+  {
+    "job_id": "greenhouse_stripe_8186442",
+    "title": "Financial Data Analyst Intern, Technical Operations",
+    "company": "Stripe",
+    "fields": [
+      "data",
+      "finance"
+    ],
+    "rationale": "Query payment flows to check financial reconciliation, investigate costs and surface aging balances on dashboards."
+  },
+  {
+    "job_id": "ashby_skydio_ae4a6f7d-a240-4fa2-8c8e-04cc906e4ef9",
+    "title": "Autonomy Engineer Intern, Computer Vision / Deep Learning, 2027",
+    "company": "Skydio",
+    "fields": [
+      "ml"
+    ],
+    "rationale": "Develop computer vision and deep learning algorithms for autonomous drone flight."
+  },
+  {
+    "job_id": "greenhouse_doordashusa_8204111",
+    "title": "Machine Learning Intern (Masters) - Summer 2027",
+    "company": "DoorDash USA",
+    "fields": [
+      "ml"
+    ],
+    "rationale": "Use data to build ML models for product problems such as ranking, discovery and search."
+  },
+  {
+    "job_id": "greenhouse_thenuclearcompany_5391923008",
+    "title": "Summer 2027 AI Applied Research Intern",
+    "company": "The Nuclear Company",
+    "fields": [
+      "ml"
+    ],
+    "rationale": "Build and evaluate reinforcement learning, optimization or forecasting models for construction and security operations."
+  },
+  {
+    "job_id": "ashby_bedrock-robotics_4a2a5456-92c4-4d25-bdff-662ff27da790",
+    "title": "2027 Internship Marketing Intern",
+    "company": "Bedrock Robotics",
+    "fields": [
+      "marketing"
+    ],
+    "rationale": "Plan content releases, schedule social posts and help run customer demonstrations and events."
+  },
+  {
+    "job_id": "greenhouse_airbnb_8376124",
+    "title": "Marketing & CRM Intern, Experiences",
+    "company": "Airbnb",
+    "fields": [
+      "marketing",
+      "data"
+    ],
+    "rationale": "Run email campaigns, analyze guest cohorts and build recurring dashboards to guide audience targeting."
+  },
+  {
+    "job_id": "greenhouse_sharkninjaoperatingllc_4726787006",
+    "title": "Summer 2027: Employer Brand Intern (June to August)",
+    "company": "SharkNinja",
+    "fields": [
+      "marketing"
+    ],
+    "rationale": "Create recruitment campaign assets and social content to promote the employer brand to prospective hires."
+  },
+  {
+    "job_id": "ashby_starfish-space-inc_d717d2d4-a0a4-4e11-922d-e81bfe7eaf19",
+    "title": "Finance Intern",
+    "company": "Starfish Space",
+    "fields": [
+      "finance"
+    ],
+    "rationale": "Help build the accounting, vendor management and forecasting functions at a space company."
+  },
+  {
+    "job_id": "greenhouse_icapitalnetwork_8959236002",
+    "title": "Investment Due Diligence - Summer 2027 Intern",
+    "company": "iCapital",
+    "fields": [
+      "finance"
+    ],
+    "rationale": "Analyze fund holdings and prepare quantitative and qualitative diligence reports for investment decisions."
+  },
+  {
+    "job_id": "greenhouse_sharkninjaoperatingllc_4727554006",
+    "title": "Summer 2027: Commercial Finance Internship, Americas (May through August)",
+    "company": "SharkNinja",
+    "fields": [
+      "finance"
+    ],
+    "rationale": "Support FP&A through product cost assumptions, purchase price reconciliation and inventory valuation."
+  },
+  {
+    "job_id": "greenhouse_asteraearlycareer2027_4727569005",
+    "title": "Physical Design Engineer Intern",
+    "company": "Astera Labs",
+    "fields": [
+      "hardware"
+    ],
+    "rationale": "Run a digital design block from RTL to signoff, including floorplanning, clock synthesis, routing and timing closure."
+  },
+  {
+    "job_id": "greenhouse_lightmatter_5473740008",
+    "title": "Package Layout Automation Internship - Summer 2027",
+    "company": "Lightmatter",
+    "fields": [
+      "hardware"
+    ],
+    "rationale": "Automate layout generation, placement, routing and rule verification using SKILL scripts in Cadence."
+  },
+  {
+    "job_id": "greenhouse_lightmatter_5479611008",
+    "title": "Photonics Layout Intern - Summer 2027",
+    "company": "Lightmatter",
+    "fields": [
+      "hardware"
+    ],
+    "rationale": "Simulate photonic interconnects from layouts and netlists, verify designs and improve photonic PDKs."
+  },
+  {
+    "job_id": "ashby_cobot_55e5c261-148e-4447-b1e9-b0cdb4f3df9a",
+    "title": "Mechanical Engineer Intern, Design & Validation",
+    "company": "Collaborative Robotics",
+    "fields": [
+      "mechanical"
+    ],
+    "rationale": "Design and build a robot arm, end effector or mechanical test fixture, then debug the assembly."
+  },
+  {
+    "job_id": "ashby_skydio_e541e878-567c-4c03-add8-baf19c63418f",
+    "title": "Product Design Engineer Intern",
+    "company": "Skydio",
+    "fields": [
+      "mechanical"
+    ],
+    "rationale": "Use 3D CAD to design prototype parts, resolve manufacturing problems and test physical hardware."
+  },
+  {
+    "job_id": "greenhouse_lightmatter_5473871008",
+    "title": "Packaging Thermal and Mechanical Analysis Internship - Summer 2027",
+    "company": "Lightmatter",
+    "fields": [
+      "mechanical",
+      "ml"
+    ],
+    "rationale": "Automate thermal and structural simulations and train surrogate models to predict package temperature and warpage."
+  },
+  {
+    "job_id": "ashby_notion_ea6f01b1-dda2-4b0f-b351-d3e7c5e9c9e9",
+    "title": "Product Design Intern (Summer 2027)",
+    "company": "Notion",
+    "fields": [
+      "design"
+    ],
+    "rationale": "Design product features from early concepts through visual details and contribute interaction patterns to the design system."
+  },
+  {
+    "job_id": "lever_zoox_6a2a0d85-f466-4177-8236-eac6e2df2e93",
+    "title": "UX Designer Intern [Summer 2027]",
+    "company": "Zoox",
+    "fields": [
+      "design"
+    ],
+    "rationale": "Prototype rider-facing interactions across screens, sound, lighting and surfaces for future vehicle experiences."
+  },
+  {
+    "job_id": "greenhouse_sharkninjaoperatingllc_4721309006",
+    "title": "Summer 2027: HW UX/UI Design Intern (May through August)",
+    "company": "SharkNinja",
+    "fields": [
+      "design"
+    ],
+    "rationale": "Design controls, displays and interaction states on appliances and test physical interfaces with users."
+  },
+  {
+    "job_id": "greenhouse_airbnb_8431495",
+    "title": "Legal Intern, Privacy",
+    "company": "Airbnb",
+    "fields": [],
+    "rationale": "Research privacy law and review draft agreements for in-house legal counsel."
+  },
+  {
+    "job_id": "ashby_base-power_61f6d0de-3a8e-4c53-90bc-eb5a9f890de9",
+    "title": "Supply Chain Intern - Procurement",
+    "company": "Base Power",
+    "fields": [],
+    "rationale": "Source parts, manage supplier bids and negotiate purchasing terms as a procurement specialist."
+  },
+  {
+    "job_id": "greenhouse_verkada_5056164007",
+    "title": "Technical Support Engineering Intern - Spring 2027",
+    "company": "Verkada",
+    "fields": [],
+    "rationale": "Resolve customer network and device issues through troubleshooting, integration advice and support documentation."
+  },
+  {
+    "job_id": "greenhouse_astranis_4704276006",
+    "title": "Network Planning Sales Engineer Intern (Winter 2027)",
+    "company": "Astranis",
+    "fields": [],
+    "rationale": "Plan satellite links, orbital slots, frequencies and coverage as part of network pre-sales and post-sales engineering."
+  }
+]

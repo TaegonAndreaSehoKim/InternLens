@@ -61,6 +61,9 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Suppress near-duplicate ranked jobs that look like the same posting.",
     )
+    parser.add_argument("--ranking-version", choices=("v3", "v4"), help="Override the profile's ranking version.")
+    parser.add_argument("--include-adjacent", action="store_true", help="Include adjacent V4 roles after direct matches.")
+    parser.add_argument("--strict-term", action="store_true", help="Exclude conflicting internship terms in V4.")
     return parser.parse_args()
 
 
@@ -101,6 +104,14 @@ def _export_results_csv(results: List[Dict[str, Any]], output_path: Path) -> Non
     # Save ranked results as CSV.
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
+    evidence_lists = ["verification_issues", "required_matches", "preferred_matches", "required_gaps",
+                      "preferred_gaps", "experience_matches", "priority_limit_reasons"]
+    assessment = ["scoring_version", "role_family", "semantic_similarity",
+                  "priority_score", "priority_band", "priority_ceiling", "confidence", "evidence_coverage",
+                  "eligibility_status", "location_status", "application_deadline", "days_to_deadline"]
+    if any(row.get("scoring_version") == "v4" for row in results):
+        assessment.extend(("role_relation", "role_id", "catalog_version", "matched_role"))
+    components = ["required_skill_score", "experience_score", "preferred_skill_score", "major_score", "industry_score"]
     fieldnames = [
         "job_id",
         "company",
@@ -119,6 +130,7 @@ def _export_results_csv(results: List[Dict[str, Any]], output_path: Path) -> Non
         "feedback_adjustment",
         "reranked_score",
         "feedback_explanations",
+        "required_skill_groups", "project_evidence", *assessment, *components, *evidence_lists,
     ]
 
     with output_path.open("w", encoding="utf-8", newline="") as f:
@@ -146,6 +158,11 @@ def _export_results_csv(results: List[Dict[str, Any]], output_path: Path) -> Non
                     "feedback_adjustment": job.get("feedback_adjustment", ""),
                     "reranked_score": job.get("reranked_score", ""),
                     "feedback_explanations": _feedback_explanations_to_text(job),
+                    "required_skill_groups": json.dumps(job["required_skill_groups"], ensure_ascii=False),
+                    "project_evidence": json.dumps(job["project_evidence"], ensure_ascii=False),
+                    **{key: job.get(key, "") for key in assessment},
+                    **{key: component_scores.get(key, "") for key in components},
+                    **{key: _stringify_list(job.get(key, [])) for key in evidence_lists},
                 }
             )
 
@@ -154,12 +171,24 @@ def _print_job(job: Dict[str, Any], index: int) -> None:
     # Print one ranked job in a readable console format.
     print(f"[{index}] {job['title']} @ {job['company']}")
     print(f"    Location: {job['location']}")
-    print(f"    Score: {job['score']}")
+    print(f"    Match: {job['score']} ({job['confidence']} confidence)")
+    if job.get("semantic_similarity") is not None:
+        print(f"    Role: {job['role_family']} (semantic similarity {job['semantic_similarity']:.0%})")
+    for group in job["required_skill_groups"]:
+        print(f"    One of: {' or '.join(group)}")
+    for project in job["project_evidence"]:
+        print(f"    Project: {project['title']} ({project['strength']:.0%} evidence strength)")
+    print(f"    Priority: {job['priority_band']} ({job['priority_score']})")
+    for reason in job["priority_limit_reasons"]:
+        print(f"    Priority limit: {reason}")
+    print(f"    Eligibility: {job['eligibility_status']}")
+    for issue in job["verification_issues"]:
+        print(f"    Check: {issue}")
+    if job.get("application_deadline"):
+        print(f"    Application cutoff: {job['application_deadline']}")
 
     if job.get("feedback_adjustment") is not None:
         print(f"    Feedback Adjustment: {job['feedback_adjustment']}")
-    if job.get("reranked_score") is not None:
-        print(f"    Reranked Score: {job['reranked_score']}")
 
     feedback_explanations = job.get("feedback_explanations") or []
     if feedback_explanations:
@@ -206,7 +235,14 @@ def main() -> None:
     jobs_dir = PROJECT_ROOT / args.jobs_dir
     output_dir = PROJECT_ROOT / args.output_dir
 
-    profile = load_candidate_profile(profile_path)
+    profile = load_candidate_profile(profile_path, ranking_version=args.ranking_version)
+    if args.include_adjacent or args.strict_term:
+        if profile.get("ranking_version") != "v4":
+            raise SystemExit("--include-adjacent and --strict-term require V4.")
+        if args.include_adjacent:
+            profile["include_adjacent"] = True
+        if args.strict_term:
+            profile["strict_term"] = True
     jobs = load_all_job_postings(jobs_dir)
     feedback = load_feedback_profile(PROJECT_ROOT / args.feedback_path) if args.feedback_path else None
     shortlist = build_shortlist(
@@ -223,6 +259,8 @@ def main() -> None:
 
     print("\n=== InternLens Baseline Ranking Results ===\n")
 
+    if shortlist.coverage:
+        print("Coverage", json.dumps(shortlist.coverage))
     if args.eligible_only:
         print("(eligible_only=True: showing only jobs with no blocking issues)\n")
 

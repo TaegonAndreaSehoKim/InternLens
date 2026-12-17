@@ -1,0 +1,24 @@
+Nora Valegrove
+Computer science student interested in developer tools for the software industry.
+Seeking a Backend Engineering Intern or Software Engineering Intern position for summer 2027.
+
+EDUCATION
+Rainbridge Polytechnic | Bachelor of Science in Computer Science
+Expected graduation May 2028 | GPA 3.6/4.0
+
+EXPERIENCE
+Student Developer, Rainbridge Campus IT | September 2025 - August 2026
+One year of part-time experience maintaining the equipment checkout service.
+- Built REST APIs in Java and Spring Boot for reserving laptops across four campus libraries.
+- Used SQL query plans to find a missing PostgreSQL index. Reduced the 95th percentile
+  response time for availability searches from 610 ms to 180 ms on the staging dataset.
+- Wrote 24 JUnit tests for cancellations, duplicate requests and late returns.
+
+PROJECTS
+Webhook replay tool | Fall 2026
+- Developed a Python worker that replayed 50,000 events from a test log and recorded
+  failed deliveries in Redis. Added a retry limit after a simulated outage.
+- Packaged the worker with Docker and deployed it to AWS for a class demonstration.
+
+TECHNICAL SKILLS
+Java, Spring Boot, REST APIs, Python, SQL, PostgreSQL, Redis, JUnit, Docker, AWS, Git

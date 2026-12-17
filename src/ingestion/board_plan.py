@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -33,6 +33,11 @@ class Board:
         return self.provider, self.board.lower()
 
 
+def _cycle(pool: list[Board], day: int, stride: int) -> list[Board]:
+    start = day * stride % len(pool) if pool else 0
+    return pool[start:] + pool[:start]
+
+
 def plan_boards(registry: Path, *, previous: list[dict], now: datetime,
                 budget: int, timeout: float) -> tuple[list[Board], set[tuple[str, str]], dict]:
     curated = {}
@@ -47,11 +52,13 @@ def plan_boards(registry: Path, *, previous: list[dict], now: datetime,
             else:
                 disabled.add(board.key)
     selected = [b for b in curated.values() if b.key not in disabled]
-    discovery = {"url": FEED_URL, "budget": budget, "status": "disabled", "candidates": 0}
+    discovery = {"url": FEED_URL, "budget": budget, "status": "disabled", "candidates": 0,
+                 "data_rotation_candidates": 0, "data_rotated": 0}
     if not budget:
         return selected, disabled, discovery
 
     leads = {}
+    data_boards = set()
     try:
         rows = discover_boards(timeout=timeout)
         if not rows:
@@ -60,10 +67,13 @@ def plan_boards(registry: Path, *, previous: list[dict], now: datetime,
         for row in rows:
             candidate = Board(row["provider"], row["board"], row["company_name"], "directory")
             leads[candidate.key] = candidate
+            if row.get("data_internship"):
+                data_boards.add(candidate.key)
     except (httpx.HTTPError, ValueError, OSError) as error:
         # No unverified links are needed to revisit previously productive boards.
         discovery.update(status="fallback", error=str(error)[:300])
         leads.clear()
+        data_boards.clear()
         for job in sorted(previous, key=lambda j: j["fetched_at"]):
             known = Board(job["source"], job["source_site"], job["company"], "previous")
             leads[known.key] = known
@@ -73,8 +83,27 @@ def plan_boards(registry: Path, *, previous: list[dict], now: datetime,
     fixed = min(len(pool), budget - budget // 3)
     tail = pool[fixed:]
     slots = min(len(tail), budget - fixed)
-    start = now.date().toordinal() * slots % len(tail) if slots else 0
     selected.extend(pool[:fixed])
-    selected.extend((tail[start:] + tail[:start])[:slots])
-    discovery.update(eligible=len(pool), selected=fixed + slots, rotated=slots)
+
+    # Reserve up to a third of rotating slots for distinct data employers.
+    # Do not spend one of these slots on another board for a covered company.
+    covered = {b.company_name.casefold() for b in selected}
+    data_pool = {}
+    for board in tail:
+        company = board.company_name.casefold()
+        if board.key in data_boards and company not in covered:
+            data_pool.setdefault(company, board)
+    day = (now.astimezone(timezone.utc) if now.tzinfo else now).date().toordinal()
+    reserved = min(len(data_pool), slots // 3)
+    focused = _cycle(list(data_pool.values()), day, reserved)[:reserved]
+    selected.extend(focused)
+
+    # Advance through the full tail, skipping only today's focused boards.
+    # A stable pool ensures even a small, unrelated board gets its turn.
+    general = slots - reserved
+    skip = {b.key for b in focused}
+    rotated = _cycle(tail, day, general)
+    selected.extend([b for b in rotated if b.key not in skip][:general])
+    discovery.update(eligible=len(pool), selected=fixed + slots, rotated=slots,
+                     data_rotation_candidates=len(data_pool), data_rotated=reserved)
     return selected, disabled, discovery

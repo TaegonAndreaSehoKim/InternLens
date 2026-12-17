@@ -121,7 +121,9 @@ def test_recommend_endpoint_with_inline_profile_returns_ranked_results() -> None
     assert "overview" in body
     assert body["overview"]["total_apply_now"] >= 0
     assert isinstance(body["overview"]["top_locations"], list)
-    assert body["results"][0]["title"] == "applied scientist intern"
+    assert body["results"][0]["title"] == "machine learning engineer intern"
+    assert body["results"][0]["scoring_version"] == "v3"
+    assert body["results"][0]["priority_band"] == "A"
     assert body["results"][0]["recommendation"] == "apply_now"
     assert body["results"][0]["fit_level"] in {"strong", "moderate", "weak"}
     assert body["results"][0]["eligibility_status"] == "eligible"

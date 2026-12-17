@@ -28,6 +28,7 @@ export function DashboardPanel({
   dashboard,
   profileState,
   profileReady,
+  exploring,
   corpusReady = true,
   busy,
   matchProgress,
@@ -51,7 +52,8 @@ export function DashboardPanel({
           </button>
           <button className="primary-action" disabled={busy || !canFindMatches} onClick={onRun}>
             <Sparkles />
-            {!profileReady ? "Complete profile first" : profileState === "changed" ? "Save changes first" : "Find matches"}
+            {!profileReady ? "Complete profile first" : profileState === "changed" ? "Save changes first"
+              : exploring ? "Explore internships" : "Find matches"}
           </button>
         </div>
       </div>
@@ -79,7 +81,7 @@ export function DashboardHistory({ dashboard, selectedRun, busy, onLoadRun }) {
     <div className="panel history" id="history">
       <section className="run-list">
         <h2><History /> Previous shortlists</h2>
-        {!dashboard.recent_runs.length && <p>Use Find matches to start your first shortlist.</p>}
+        {!dashboard.recent_runs.length && <p>Start a search to save your first shortlist.</p>}
         {dashboard.recent_runs.map((run, index) => (
           <button key={run.run_id} onClick={() => onLoadRun(run.run_id)} disabled={busy}
             aria-current={run.run_id === selectedRun ? "true" : undefined}>

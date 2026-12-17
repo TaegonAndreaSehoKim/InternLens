@@ -320,14 +320,15 @@ def initialize_database(db_path: Path) -> None:
 
 def _profile_payload_for_storage(profile: Dict[str, Any]) -> Dict[str, Any]:
     majors = list(profile.get("majors", []))
-    if not majors:
+    v4 = profile.get("ranking_version") == "v4"
+    if not majors and not v4:
         majors = [profile.get("major", "other") or "other"]
 
-    return {
+    payload = {
         "profile_id": profile["profile_id"],
         "resume_text": profile["resume_text"],
         "degree_level": profile["degree_level"],
-        "major": majors[0] if majors else "other",
+        "major": majors[0] if majors else profile.get("major", ""),
         "majors": majors,
         "grad_date": profile["grad_date"],
         "preferred_roles": list(profile.get("preferred_roles", [])),
@@ -337,7 +338,21 @@ def _profile_payload_for_storage(profile: Dict[str, Any]) -> Dict[str, Any]:
         "extracted_skills": list(profile.get("extracted_skills", [])),
         "years_of_experience": int(profile.get("years_of_experience", 0)),
         "notes": str(profile.get("notes", "")),
+        "projects": list(profile.get("projects", [])),
+        "target_term": profile.get("target_term", ""),
+        "available_weeks": profile.get("available_weeks"),
+        "authorized_countries": list(profile.get("authorized_countries", [])),
+        "prior_internship": profile.get("prior_internship"),
     }
+    if v4:
+        payload.update(
+            ranking_version="v4",
+            sponsorship_status=profile["sponsorship_status"],
+            include_adjacent=profile["include_adjacent"],
+            strict_term=profile["strict_term"],
+            target_role_ids=list(profile["target_role_ids"]),
+        )
+    return payload
 
 
 class ProfileNotFound(ValueError):

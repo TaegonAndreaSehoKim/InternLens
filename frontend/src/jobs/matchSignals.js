@@ -1,4 +1,14 @@
 import { displayLabel, titleCase } from "../format";
+import { hasPriorityModel } from "../recommendationHelpers";
+
+const MATCH_COMPONENTS = [
+  ["role_score", "Target role"],
+  ["required_skill_score", "Required skills"],
+  ["experience_score", "Experience"],
+  ["preferred_skill_score", "Preferred skills"],
+  ["major_score", "Major"],
+  ["industry_score", "Industry"]
+];
 
 function eligibilityLabel(value) {
   if (!value) {
@@ -21,6 +31,9 @@ function uniqueItems(items = []) {
 }
 
 function scoreExplanation(job, breakdown = matchBreakdown(job)) {
+  if (hasPriorityModel(job)) {
+    return job.reasons?.[0] || job.why_apply?.[0] || job.summary || "";
+  }
   const skills = skillSignals(job);
   const gaps = skillGapSignals(job);
   const strongSignals = breakdown
@@ -58,24 +71,37 @@ function compactScoreSignals(breakdown) {
 }
 
 function positiveEvidence(job) {
-  return uniqueItems([
+  const positives = uniqueItems([
     ...(job.why_apply ?? []),
     ...(job.reasons ?? [])
-  ]).map(cleanSignal);
+  ]);
+  return hasPriorityModel(job) ? positives : positives.map(cleanSignal);
 }
 
 function watchoutEvidence(job) {
-  return uniqueItems([
-    ...(job.watchouts ?? []),
-    ...(job.blocking_issues ?? [])
-  ]).map(cleanSignal);
+  const issues = uniqueItems([
+    ...(job.blocking_issues ?? []),
+    ...(job.verification_issues ?? []),
+    ...(job.watchouts ?? [])
+  ]);
+  return hasPriorityModel(job) ? issues : issues.map(cleanSignal);
+}
+
+function skillLabels(values) {
+  return uniqueItems(values ?? []).map(displayLabel);
 }
 
 function skillSignals(job) {
+  if (hasPriorityModel(job)) {
+    return skillLabels([...(job.required_matches ?? []), ...(job.preferred_matches ?? []), ...(job.matched_skills ?? [])]);
+  }
   return uniqueItems(job.matched_skills ?? []).slice(0, 6).map((skill) => displayLabel(cleanSignal(skill)));
 }
 
 function skillGapSignals(job) {
+  if (hasPriorityModel(job)) {
+    return skillLabels([...(job.required_gaps ?? []), ...(job.preferred_gaps ?? []), ...(job.skill_gaps ?? [])]);
+  }
   return uniqueItems(job.skill_gaps ?? []).slice(0, 6).map((skill) => displayLabel(cleanSignal(skill)));
 }
 
@@ -139,6 +165,14 @@ function matchBreakdown(job) {
     return [];
   }
 
+  if (hasPriorityModel(job)) {
+    // Sparse inputs are unassessed. A measured zero is a different result.
+    return MATCH_COMPONENTS.filter(([key]) => Number.isFinite(scores[key])).map(([key, label]) => {
+      const percent = Math.round(scores[key] * 100);
+      return { label, value: `${percent}%`, percent };
+    });
+  }
+
   const matchedSkills = skillSignals(job);
   const skillPercent = scorePercent(scores.skill_score);
   const qualificationPercent = scorePercent(scores.qualification_coverage_score);
@@ -147,8 +181,10 @@ function matchBreakdown(job) {
   const locationPercent = scorePercent(scores.location_score);
   const freshnessPercent = scorePercent(scores.freshness_score);
   const internshipPercent = scorePercent(scores.internship_bonus);
-  const roleOpen = rolePercent === 100 && !hasEvidence(job, /preferred role/i);
-  const locationOpen = locationPercent === 100 && !hasEvidence(job, /location matches/i);
+  // Legacy reasons were capped at three. A missing reason cannot establish
+  // whether a preference was open or matched.
+  const roleUnspecified = rolePercent === 100 && !hasEvidence(job, /preferred role/i);
+  const locationUnspecified = locationPercent === 100 && !hasEvidence(job, /location matches/i);
   const majorOpen = majorPercent === 50 && !hasEvidence(job, /major aligns/i);
   const qualificationNeutral = qualificationPercent === 50 && matchedSkills.length === 0 && skillGapSignals(job).length === 0;
 
@@ -167,8 +203,8 @@ function matchBreakdown(job) {
     },
     {
       label: "Role",
-      value: roleOpen ? "Open search" : signalStrength(rolePercent),
-      detail: roleOpen ? "No preferred job title filter" : "Title compared with preferred roles",
+      value: roleUnspecified ? "Unspecified" : signalStrength(rolePercent),
+      detail: roleUnspecified ? "Role preference unavailable in this run" : "Title compared with preferred roles",
       percent: rolePercent
     },
     {
@@ -179,8 +215,8 @@ function matchBreakdown(job) {
     },
     {
       label: "Location",
-      value: locationOpen ? "Any location" : signalStrength(locationPercent),
-      detail: locationOpen ? "No location filter applied" : "Compared with location preferences",
+      value: locationUnspecified ? "Unspecified" : signalStrength(locationPercent),
+      detail: locationUnspecified ? "Location preference unavailable in this run" : "Compared with location preferences",
       percent: locationPercent
     },
     {
@@ -200,5 +236,5 @@ function matchBreakdown(job) {
 
 export {
   compactScoreSignals, eligibilityLabel, matchBreakdown, positiveEvidence, prioritizedSkillGaps,
-  scoreExplanation, skillGapSignals, skillSignals, watchoutEvidence
+  scoreExplanation, skillGapSignals, skillLabels, skillSignals, watchoutEvidence
 };

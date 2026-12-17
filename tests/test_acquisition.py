@@ -102,6 +102,20 @@ def test_dry_run_and_missing_directory_do_not_write_snapshot(tmp_path, monkeypat
     assert sorted(p.name for p in (tmp_path / "data").iterdir()) == ["source_registry"]
 
 
+def test_verified_data_coverage_counts_only_distinct_fresh_ats_jobs(tmp_path, monkeypatch):
+    registry(tmp_path, greenhouse=[{"board_token": "a"}], lever=[{"site_name": "demo"}])
+    role = {**GH, "title": "Data Engineer Intern"}
+    other = {**GH, "id": 12, "title": "Data Analyst Intern", "absolute_url": "https://example.org/jobs/12"}
+    monkeypatch.setattr(board_fetch, "fetch_greenhouse_jobs", lambda *a, **kw: [role, role, other])
+    result = acquire(tmp_path, SMALL, now=NOW)
+    assert result["verified_jobs"] == 3
+    assert result["verified_data_internships"] == 2 and result["verified_data_companies"] == 1
+    monkeypatch.setattr(board_fetch, "fetch_greenhouse_jobs", unavailable)
+    retry = acquire(tmp_path, SMALL, now=NOW + timedelta(days=1))
+    assert retry["retained_jobs"] == 2
+    assert retry["verified_data_internships"] == retry["verified_data_companies"] == 0
+
+
 def test_failed_boards_retain_only_until_original_deadline(tmp_path, monkeypatch):
     registry(tmp_path, greenhouse=[{"board_token": "a"}], lever=[{"site_name": "demo"}])
     acquire(tmp_path, SMALL, now=NOW)
@@ -160,6 +174,58 @@ def test_candidates_rotate_while_curated_and_inactive_take_precedence(tmp_path, 
     today = plan(NOW)
     assert today[:3] == ["Kept", "first", "second"]
     assert today == plan(NOW) and today[-1] != plan(NOW + timedelta(days=1))[-1]
+
+
+def test_data_rotation_shares_budget_and_preserves_general_coverage(tmp_path, monkeypatch):
+    directory = registry(tmp_path, greenhouse=[
+        {"board_token": "owner", "company_name": "Registry"}, {"board_token": "hidden", "active": False},
+    ])
+    fixed = [f"major{i}" for i in range(6)]
+    tail = ["alias", "alternate", "one", "two", "three", "double", "other", "smaller", "last"]
+    companies = {"alias": "REGISTRY", "alternate": "Major0", "double": "TWO"}
+    hints = {"hidden", "owner", *tail[:6]}
+    leads = [{**LEAD, "board": b, "company_name": companies.get(b, b), "data_internship": b in hints}
+             for b in ["hidden", "owner", *fixed, *tail]]
+    monkeypatch.setattr(board_plan, "discover_boards", lambda **kw: leads)
+
+    def plan(day):
+        boards, _, info = plan_boards(directory, previous=[], now=day, budget=9, timeout=1)
+        names = [b.board for b in boards]
+        assert names[:7] == ["owner", *fixed]
+        assert len(names) == len(set(names)) == 10 and "hidden" not in names
+        assert info["selected"] == 9 and info["rotated"] == 3
+        assert info["data_rotation_candidates"] == 3 and info["data_rotated"] == 1
+        return names[-3:]
+
+    days = [plan(NOW + timedelta(days=i)) for i in range(len(tail))]
+    assert plan(NOW.astimezone(timezone(timedelta(hours=14)))) == days[0]
+    assert {rows[0] for rows in days[:3]} == {"one", "two", "three"}
+    assert {name for rows in days for name in rows} == set(tail)
+    assert {name for rows in days for name in rows[1:]} & {"one", "two", "three"}
+
+
+def test_unused_data_slots_return_to_general_rotation(tmp_path, monkeypatch):
+    directory = registry(tmp_path)
+    leads = [{**LEAD, "board": f"b{i}", "company_name": f"C{i}", "data_internship": i == 40}
+             for i in range(45)]
+    monkeypatch.setattr(board_plan, "discover_boards", lambda **kw: leads)
+    boards, _, info = plan_boards(directory, previous=[], now=NOW, budget=36, timeout=1)
+    assert info["rotated"] == 12 and info["data_rotated"] == 1
+    assert boards[24].board == "b40"
+    assert len({b.key for b in boards}) == 36
+
+
+def test_small_budget_keeps_original_general_rotation(tmp_path, monkeypatch):
+    directory = registry(tmp_path)
+    leads = [{**LEAD, "board": f"b{i}", "company_name": f"C{i}", "data_internship": True}
+             for i in range(8)]
+    monkeypatch.setattr(board_plan, "discover_boards", lambda **kw: leads)
+    boards, _, info = plan_boards(directory, previous=[], now=NOW, budget=6, timeout=1)
+    assert info["rotated"] == 2 and info["data_rotated"] == 0
+    assert len(boards) == 6
+    for row in leads:
+        row.pop("data_internship")
+    assert plan_boards(directory, previous=[], now=NOW, budget=6, timeout=1)[0] == boards
 
 
 @pytest.mark.parametrize("board", ["../secret", "CON", "nul", "a/b", "a%20b", "bad?"])

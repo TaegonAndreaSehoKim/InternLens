@@ -1,0 +1,150 @@
+[
+  {
+    "id": "accounting",
+    "text": "Avery Linden\nMadison, Wisconsin\n\nOBJECTIVE\nSeeking an Accounting Intern position for summer 2027 with a public accounting firm or a nonprofit.\n\nEDUCATION\nNorth Lakes College\nBBA in Accounting | Expected May 2028\nGPA 3.6/4.0\nCoursework includes intermediate accounting, federal taxation and business law.\n\nEXPERIENCE\nBookkeeping Assistant, Birch Lane Community Theatre\nSeptember 2025 – Present\n• Enter invoices and code purchases to the correct production in QuickBooks.\n• Complete bank reconciliations for two operating accounts with the finance director.\n• Built an Excel workbook that flags duplicate reimbursements before the monthly check run.\n\nCAMPUS INVOLVEMENT\nTreasurer, Campus Film Society | 2025–2026\nMaintained a $4,800 programming budget and submitted financial reports to student government.\n\nSKILLS\nQuickBooks, Excel, PivotTables, bank reconciliations, accounts payable, financial reporting\n\nI do not require visa sponsorship now or in the future.",
+    "role": "Accounting Intern",
+    "degree": "Bachelor's",
+    "major": "Accounting",
+    "graduation": "2028-05",
+    "skills": [
+      "QuickBooks",
+      "Excel",
+      "PivotTables",
+      "bank reconciliations",
+      "accounts payable",
+      "financial reporting"
+    ],
+    "sponsorship": false,
+    "explicit_role": true
+  },
+  {
+    "id": "sales",
+    "text": "Micah Alder | Phoenix, AZ\nSales Intern candidate • Available May through August 2027\n\nProfile\nBusiness student with three years of customer service experience. Comfortable starting conversations with new customers in English and Spanish.\n\nWork history\nOutdoor Associate — Mesa Loop Outfitters, Phoenix\nMar 2024 to present\nHelp customers compare equipment, demonstrate products and coordinate special orders with vendors. Trained four seasonal employees on the point of sale system. Met monthly footwear sales goals in eight consecutive months.\n\nClass project • Neighborhood business development\nPartnered with a local print shop to research potential wholesale customers. Built a list of 75 qualified prospects and tracked responses in HubSpot. Booked six introductory calls through cold calling and email outreach.\n\nEducation\nCanyon View State University • Bachelor of Science in Business Administration • Dec 2027\nValley Crossing College • Associate of Arts • May 2025\n\nTools and skills\nHubSpot / Excel / cold calling / lead generation / product demonstrations / email outreach",
+    "role": "Sales Intern",
+    "degree": "Bachelor's",
+    "major": "Business Administration",
+    "graduation": "2027-12",
+    "skills": [
+      "HubSpot",
+      "Excel",
+      "cold calling",
+      "lead generation",
+      "product demonstrations",
+      "email outreach"
+    ],
+    "sponsorship": null,
+    "explicit_role": true
+  },
+  {
+    "id": "hr",
+    "text": "Priya Halden\nColumbus, Ohio\n\nEDUCATION\nSycamore State University, Columbus, OH\nBachelor of Arts, Psychology\nAnticipated graduation in May 2028\nMinor in Organizational Communication\n\nCAMPUS EMPLOYMENT\nStudent Assistant | Office of Student Employment | Aug 2025 – Present\n- Schedule interviews for campus departments and communicate next steps to applicants.\n- Review onboarding forms for completeness, update Workday records under staff supervision and handle confidential documents.\n- Prepared a guide for new student employees that explains timekeeping and payroll deadlines.\n\nVOLUNTEER EXPERIENCE\nOrientation Leader | June 2026 – August 2026\nLed small group sessions for 60 incoming students and coordinated accommodations with the accessibility office. Collected feedback through Qualtrics and presented recommendations to program staff.\n\nSKILLS\nWorkday, Qualtrics, Microsoft Excel, interview scheduling, onboarding, survey design",
+    "role": "Human Resources Intern",
+    "degree": "Bachelor's",
+    "major": "Psychology",
+    "graduation": "2028-05",
+    "skills": [
+      "Workday",
+      "Qualtrics",
+      "Microsoft Excel",
+      "interview scheduling",
+      "onboarding",
+      "survey design"
+    ],
+    "sponsorship": null,
+    "explicit_role": false
+  },
+  {
+    "id": "legal",
+    "text": "Nolan Carrow\nBaltimore, MD\n\nFirst-year law student interested in a summer 2027 Legal Intern role focused on housing and consumer protection.\n\nEducation\nHarbor Ridge School of Law, J.D. expected May 2029\nPublic Interest Law Society, first-year representative\n\nCentral Bay College, B.A. in History, May 2024\nSenior thesis on the history of local land use regulations\n\nExperience\nClient Services Coordinator, Bay Door Housing Center\nJuly 2024 – July 2026\nConducted client intake in a community office serving renters. Organized case files, requested missing records and coordinated referrals to volunteer attorneys. Created a searchable directory of local assistance programs.\n\nSelected writing\nResearched state appellate decisions and drafted an objective memorandum for legal writing class. Checked citations against the Bluebook and presented findings in a mock client meeting.\n\nCompetencies\nLegal research, Westlaw, LexisNexis, client intake, legal writing, Bluebook citation, Microsoft Word",
+    "role": "Legal Intern",
+    "degree": "JD",
+    "major": "Law",
+    "graduation": "2029-05",
+    "skills": [
+      "Legal research",
+      "Westlaw",
+      "LexisNexis",
+      "client intake",
+      "legal writing",
+      "Bluebook citation",
+      "Microsoft Word"
+    ],
+    "sponsorship": null,
+    "explicit_role": true
+  },
+  {
+    "id": "supply",
+    "text": "Leena Ashford | Detroit, Michigan\n\nCareer goal\nSeeking a Supply Chain Intern opportunity in purchasing or inventory planning for Summer 2027.\n\nAcademic background\nGreat Pines University — M.S. in Supply Chain Management\nSeptember 2026 – December 2027 (expected)\nEast Mill Institute — B.Eng. in Industrial Engineering, June 2023\n\nProfessional experience\nMaterials Planner, Harlow Seat Systems\nJul 2023 – Aug 2026\nManaged replenishment for 180 part numbers across two assembly lines. Reviewed purchase orders in SAP and coordinated delivery changes with a dozen suppliers. Reduced premium freight costs by 11% over two quarters by consolidating routine shipments.\n\nGraduate practicum\nCompared seasonal demand forecasts against historical orders. Built a Power BI dashboard for planners to review forecast error by product family.\n\nCore skills\nSAP, Excel, Power BI, demand forecasting, inventory control, procurement, supplier management\n\nI will need employer sponsorship for future employment in the United States.",
+    "role": "Supply Chain Intern",
+    "degree": "Master's",
+    "major": "Supply Chain Management",
+    "graduation": "2027-12",
+    "skills": [
+      "SAP",
+      "Excel",
+      "Power BI",
+      "demand forecasting",
+      "inventory control",
+      "procurement",
+      "supplier management"
+    ],
+    "sponsorship": true,
+    "explicit_role": true
+  },
+  {
+    "id": "electrical",
+    "text": "Caleb Fenwick\nRochester, NY\n\nEDUCATION\nWestern Lakes Institute of Technology\nB.S. Electrical Engineering | Class of May 2028 | GPA 3.45\nRelevant courses include analog circuits, digital logic and signals and systems.\n\nCO-OP EXPERIENCE\nTest Technician Co-op, Clover Peak Instruments\nJanuary to June 2026\nMeasured voltage and current on production boards with an oscilloscope and digital multimeter. Documented failed tests and worked with a senior engineer to trace intermittent faults. Reorganized the calibration log for 32 bench instruments.\n\nDESIGN PROJECTS\nSolar charging monitor | Fall 2026\nDesigned a two-layer sensor board in KiCad, simulated the analog front end in LTspice and compared measured readings against MATLAB predictions. Presented a live demonstration at the student design expo.\n\nLAB SKILLS\nPCB layout • soldering • oscilloscope • digital multimeter • KiCad • LTspice • MATLAB",
+    "role": "Electrical Engineering Intern",
+    "degree": "Bachelor's",
+    "major": "Electrical Engineering",
+    "graduation": "2028-05",
+    "skills": [
+      "PCB layout",
+      "soldering",
+      "oscilloscope",
+      "digital multimeter",
+      "KiCad",
+      "LTspice",
+      "MATLAB"
+    ],
+    "sponsorship": null,
+    "explicit_role": false
+  },
+  {
+    "id": "civil",
+    "text": "Marlowe Keene\nSacramento, California\nTarget role — Civil Engineering Intern, transportation and public works\n\nEducation\nRiverbend Polytechnic University\nBachelor of Science in Civil Engineering, expected June 2029\nCompleted coursework in surveying, statics and engineering graphics.\n\nField experience\nSurvey Crew Aide | North Orchard Surveying | June 2026 – September 2026\nHelped set up total stations, recorded field measurements and transferred survey points into AutoCAD Civil 3D. Checked field notes against the daily work plan before leaving each site.\n\nStudent activities\nCampus Mobility Committee | October 2025 – Present\nMapped sidewalk obstructions near campus using ArcGIS Pro. Prepared an illustrated report and a preliminary cost estimate for three accessible curb ramps with two classmates.\n\nSkills and certifications\nAutoCAD Civil 3D, ArcGIS Pro, Excel, surveying, cost estimation, technical drawing\nOSHA 10-hour construction safety course\n\nAuthorized to work in the US without sponsorship.",
+    "role": "Civil Engineering Intern",
+    "degree": "Bachelor's",
+    "major": "Civil Engineering",
+    "graduation": "2029-06",
+    "skills": [
+      "AutoCAD Civil 3D",
+      "ArcGIS Pro",
+      "Excel",
+      "surveying",
+      "cost estimation",
+      "technical drawing"
+    ],
+    "sponsorship": false,
+    "explicit_role": true
+  },
+  {
+    "id": "biology",
+    "text": "Sylvie Maren\nBurlington, Vermont\n\nSummary\nSecond-year biology student looking for a Biology Research Intern position in ecology or conservation. Available for a ten-week summer appointment beginning June 2027.\n\nEducation\nChamplain Hills College | Bachelor of Arts in Biology | May 2029\nDean’s List, Spring 2026\n\nResearch and coursework\nIndependent study, Campus Trees and Urban Heat | Fall 2026\nRecorded canopy cover and surface temperatures along four walking routes. Used R to compare shaded and unshaded sites and made a poster with ggplot2. Presented the results at an undergraduate symposium.\n\nCommunity service\nVolunteer Naturalist, East Meadow Nature Center | April 2025 – Present\nHelp visitors identify common birds and maintain a shared observation log. Reviewed 200 historical entries for inconsistent place names and plotted sightings in QGIS.\n\nSkills\nR, ggplot2, QGIS, Excel, field observation, species identification, data visualization",
+    "role": "Biology Research Intern",
+    "degree": "Bachelor's",
+    "major": "Biology",
+    "graduation": "2029-05",
+    "skills": [
+      "R",
+      "ggplot2",
+      "QGIS",
+      "Excel",
+      "field observation",
+      "species identification",
+      "data visualization"
+    ],
+    "sponsorship": null,
+    "explicit_role": true
+  }
+]

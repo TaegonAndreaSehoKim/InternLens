@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from src.preprocessing.internship_signals import INTERNSHIP_LABEL
+
 
 # https://github.com/SimplifyJobs/Summer2027-Internships
 # GitHub's repository ID survives the directory's seasonal name changes.
@@ -32,6 +34,20 @@ _PATHS = {
     "ashby": re.compile(_BOARD + "/" + _UUID + r"(?:/application)?/?"),
 }
 _RESERVED = re.compile(r"api|embed|job_app|job_board|con|prn|aux|nul|com[1-9]|lpt[1-9]", re.I)
+_DATA_ROLE = re.compile(
+    r"\b(?:data (?:engineer(?:ing)?|infra(?:structure)?|warehouse|platform|analyst|analysis|analytics)"
+    r"|business (?:intelligence|analytics)|(?:analytics|bi) engineer(?:ing)?|etl)\b",
+    re.I,
+)
+
+
+def is_data_internship_title(title: object) -> bool:
+    """Identify explicit data engineering or analytics internships for coverage checks."""
+    # The directory groups AI, ML and data together. Only an explicit
+    # internship title should influence the data engineering/analytics rotation.
+    if not isinstance(title, str) or len(title) > 400 or not INTERNSHIP_LABEL.search(title):
+        return False
+    return bool(_DATA_ROLE.search(" ".join(title.replace("-", " ").split())))
 
 
 def _posting_key(url: object) -> tuple[str, str, str] | None:
@@ -78,21 +94,22 @@ def _board_candidates(rows: object) -> list[dict]:
         closed = not row["active"] or row.get("is_visible") is not True
         posted = _timestamp(row.get("date_posted"))
         updated = _timestamp(row.get("date_updated")) or posted
-        record = (updated, closed, posted, board, company)
+        record = (updated, closed, posted, board, company, is_data_internship_title(row.get("title")))
         if key not in latest or record > latest[key]:
             latest[key] = record
 
     boards = defaultdict(list)
-    for (provider, slug, _), (_, closed, posted, board, company) in latest.items():
+    for (provider, slug, _), (_, closed, posted, board, company, data_role) in latest.items():
         if not closed:
-            boards[provider, slug].append((posted, board, company))
+            boards[provider, slug].append((posted, board, company, data_role))
 
     # Favor distinct open postings, then recent additions. Keep original case
     # because some ATS APIs treat the board token as case sensitive.
     ranked = []
     for (provider, slug), jobs in boards.items():
-        newest, board, company = max(jobs)
+        newest, board, company, _ = max(jobs)
         candidate = {"provider": provider, "board": board, "company_name": company, "count": len(jobs)}
+        candidate["data_internship"] = any(data_role for _, _, _, data_role in jobs)
         ranked.append(((-len(jobs), -newest, provider, slug), candidate))
     return [item for _, item in sorted(ranked)]
 

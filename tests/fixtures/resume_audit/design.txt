@@ -1,0 +1,25 @@
+Reese Amberfell
+Product designer interested in accessible healthcare software.
+Seeking a Product Design Intern or UX Design Intern role.
+
+EDUCATION
+MFA in Product Design, Tidewell Institute of Design, expected May 2028
+BA in Psychology, Roselight College, May 2025
+
+EXPERIENCE
+Design Assistant | Foxmere Community Health | July 2025 - June 2026
+1 year of experience working with a clinic's digital services group.
+Conducted interviews with nine intake coordinators and mapped how they booked
+interpreters. Designed a Figma prototype for the scheduling flow and ran usability
+testing with eight staff members. Seven completed the revised task without help,
+compared with three in the first round.
+
+PORTFOLIO PROJECTS
+Medication reminders | Fall 2026
+Created low-fidelity wireframes and a clickable mobile prototype. Tested type size
+and color contrast, documented keyboard navigation, and contributed 12 components
+to a shared design system. Wrote HTML and CSS examples for the input states.
+
+SKILLS
+User research, wireframing, prototyping, usability testing, interaction design,
+accessibility, Figma, HTML, CSS

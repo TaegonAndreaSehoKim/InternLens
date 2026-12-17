@@ -1,0 +1,153 @@
+[
+  {
+    "id": "frontend",
+    "text": "Nora Bellweather\nColumbus, OH\n\nEDUCATION\nCanal State University, Columbus, OH\nB.S. in Computer Science | Expected May 2028\nGPA 3.62 / 4.00\n\nOBJECTIVE\nSeeking a frontend engineering internship for summer 2027. I like building web interfaces people can use with a keyboard.\n\nPROJECTS\nStudent art exchange — August 2026 to present\n• Built a React and TypeScript catalog to help students trade unused art supplies. Added category filters and saved searches.\n• Rewrote navigation with semantic HTML and CSS. Tested the checkout dialog with a screen reader and fixed the tab order.\n• Added 14 component tests with Jest and set up pull requests in Git.\n\nCAMPUS INVOLVEMENT\nArts Council volunteer | September 2025 – May 2026\nOrganized weekly supply pickups with three residence halls.\n\nSkills\nJavaScript, TypeScript, React, HTML, CSS, Jest, Git, Figma",
+    "role": "Frontend Engineering Intern",
+    "degree": "Bachelor's",
+    "major": "Computer Science",
+    "graduation": "2028-05",
+    "skills": [
+      "JavaScript",
+      "TypeScript",
+      "React",
+      "HTML",
+      "CSS",
+      "Jest",
+      "Git",
+      "Figma"
+    ],
+    "sponsorship": null,
+    "explicit_role": true
+  },
+  {
+    "id": "security",
+    "text": "Kiran Thorne     •     Tucson, Arizona\nDesert Basin Institute of Technology\nBachelor of Science in Cybersecurity, December 2027 (anticipated)\nMinor in Spanish\n\nRELATED EXPERIENCE\nCampus Technology Services | Student Help Desk Technician\nJan 2025 – Present\nHandle around 25 requests each week for password resets and device enrollment. Wrote a guide to identifying suspicious email for incoming students. Escalate reports to the campus incident response team and maintain the handoff log.\n\nLAB COURSEWORK\nNetwork Monitoring, Fall 2026\nReviewed instructor-provided packet captures with Wireshark and summarized unusual traffic patterns. Wrote a Python script to group sample log entries by device and time. Used Splunk to chart event counts for the final presentation.\n\nTECHNICAL SKILLS\nLinux / Python / Wireshark / Splunk / PowerShell / Windows Server\n\nAuthorized to work in the US without current or future sponsorship.",
+    "role": "Cybersecurity Intern",
+    "degree": "Bachelor's",
+    "major": "Cybersecurity",
+    "graduation": "2027-12",
+    "skills": [
+      "Linux",
+      "Python",
+      "Wireshark",
+      "Splunk",
+      "PowerShell",
+      "Windows Server"
+    ],
+    "sponsorship": false,
+    "explicit_role": false
+  },
+  {
+    "id": "embedded",
+    "text": "PIERCE HOLLEN\nFort Collins, CO | Open to relocation\nEmbedded Software Engineering Intern • Summer 2027\n\nEducation\nNorth Range University\nM.S. Computer Engineering               Aug 2026 – May 2028 (expected)\nB.S. Electrical Engineering             May 2026\n\nExperience\nGraduate Research Assistant, Agricultural Sensors Lab\nAugust 2026 – Present\n- Implemented an interrupt-driven sampling task in C for a soil moisture monitor built around an STM32 microcontroller.\n- Used an oscilloscope to isolate intermittent noise and verified readings against a calibrated bench unit.\n- Documented power consumption for three sampling rates.\n\nSenior Design\nBuilt a bicycle light controller with two classmates. Used C++ to smooth accelerometer readings, wrote a UART diagnostic interface, and presented the prototype at our spring design fair.\n\nTools and protocols\nC, C++, STM32, FreeRTOS, UART, SPI, Git\n\nI will require employer sponsorship for future employment in the United States.",
+    "role": "Embedded Software Engineering Intern",
+    "degree": "Master's",
+    "major": "Computer Engineering",
+    "graduation": "2028-05",
+    "skills": [
+      "C",
+      "C++",
+      "STM32",
+      "FreeRTOS",
+      "UART",
+      "SPI",
+      "Git"
+    ],
+    "sponsorship": true,
+    "explicit_role": true,
+    "role_aliases": [
+      "Embedded Systems Intern"
+    ]
+  },
+  {
+    "id": "devops",
+    "text": "Mika Solbran — Sacramento, California\nLooking for a DevOps internship with a team that maintains cloud services.\n\nEDUCATION\nGolden River Polytechnic\nInformation Technology, Bachelor of Science\nGraduation expected June 2027\n\nWORK HISTORY\nOperations Assistant (part time), Library Computing Center\nMarch 2025 to present\nHelp keep the library's Linux workstations up to date. Replaced a manual disk usage check with a Bash script and routed alerts to the staff queue. Wrote a troubleshooting checklist used by four student workers.\n\nPERSONAL PROJECTS\nBus arrival display, 2026\nPackaged a small web service using Docker. Provisioned a test environment in AWS with Terraform and configured GitHub Actions to run unit tests before deployment. Added a Prometheus dashboard to compare request latency before and after each release.\n\nAdditional coursework\nComputer networks, databases, systems administration.",
+    "role": "DevOps Intern",
+    "degree": "Bachelor's",
+    "major": "Information Technology",
+    "graduation": "2027-06",
+    "skills": [
+      "Linux",
+      "Bash",
+      "Docker",
+      "AWS",
+      "Terraform",
+      "GitHub Actions",
+      "Prometheus"
+    ],
+    "sponsorship": null,
+    "explicit_role": true
+  },
+  {
+    "id": "qa",
+    "text": "Dena Rillman\nMilwaukee, WI\nTarget role — Software QA Intern\n\nAcademic background\nTwin Harbors College | B.S. Software Engineering | Expected graduation 12/2027\nSelected classes include Software Testing, Databases and Human-Computer Interaction.\n\nProject experience\nCommunity theater ticketing site, January–May 2026\nWorked on a five-person class team. Drafted test cases for seat reservations, refunds and accessible seating. Automated the most common browser flows using Selenium and Java. Filed reproducible defects in Jira and checked the fixes on two browsers. Used Postman to verify API responses and SQL to confirm that refunds released the correct seats.\n\nOther work\nBox Office Clerk, Copper Lane Theater | June 2024–Present\nBalance the register after evening performances and train new staff on the ticketing system.\n\nTools\nSelenium, Java, Jira, Postman, SQL, Git",
+    "role": "Software QA Intern",
+    "degree": "Bachelor's",
+    "major": "Software Engineering",
+    "graduation": "2027-12",
+    "skills": [
+      "Selenium",
+      "Java",
+      "Jira",
+      "Postman",
+      "SQL",
+      "Git"
+    ],
+    "sponsorship": null,
+    "explicit_role": true
+  },
+  {
+    "id": "product",
+    "text": "Ravi Elwood\nPittsburgh, PA\n\nSummary\nFormer support specialist pursuing a master's degree. Interested in a product management internship for Summer 2027, especially on tools used by customer support teams.\n\nEducation\nThree Bridges University / Master of Science in Information Systems / May 2028\nLakeside Arts College / Bachelor of Arts in Sociology / 2023\n\nProfessional experience\nCustomer Support Specialist, Wrenfield Scheduling\nJuly 2023 – July 2026\nClassified account setup issues in Zendesk and reviewed the most frequent complaints with a product manager each month. Used Excel and SQL to compare ticket volume across customer segments. Coordinated a trial of revised setup instructions with 12 small businesses.\n\nGraduate project\nInterviewed six dispatchers and mapped how they assign drivers to routes. Created a Figma prototype and tracked changes in Jira after two usability sessions.\n\nWork authorization\nNo visa sponsorship required.",
+    "role": "Product Management Intern",
+    "degree": "Master's",
+    "major": "Information Systems",
+    "graduation": "2028-05",
+    "skills": [
+      "Zendesk",
+      "Excel",
+      "SQL",
+      "Figma",
+      "Jira"
+    ],
+    "sponsorship": false,
+    "explicit_role": true
+  },
+  {
+    "id": "ios",
+    "text": "Elise Marchen / Portland, OR\nApplying for an iOS engineering internship. Available June through August 2027.\n\nSchool\nWillow Ridge University\nBachelor's degree in Computer Science\nExpected graduation — March 2029\n\nIndependent work\nPractice Timer • 2026\nI play violin in a campus quartet. I built a SwiftUI app that lets our group record practice sessions and attach notes to a piece of music. The app stores entries offline with Core Data. I wrote XCTest cases for interrupted sessions and invited four musicians to try the app through TestFlight.\n\nActivities\nVolunteer music tutor, September 2025 to present\nPrepare short practice plans and lead weekly lessons for two middle school students.\n\nSkills\nSwift · SwiftUI · Xcode · XCTest · Core Data · Git · TestFlight",
+    "role": "iOS Engineering Intern",
+    "degree": "Bachelor's",
+    "major": "Computer Science",
+    "graduation": "2029-03",
+    "skills": [
+      "Swift",
+      "SwiftUI",
+      "Xcode",
+      "XCTest",
+      "Core Data",
+      "Git",
+      "TestFlight"
+    ],
+    "sponsorship": null,
+    "explicit_role": true
+  },
+  {
+    "id": "analyst",
+    "text": "Talia Rowney\nChicago, Illinois\n\nEDUCATION & HONORS\nLakebend University, Chicago\nBS in Statistics | Sep 2024 – Jun 2028\nDean's List, Spring 2026\n\nSKILLS\nSQL, Excel (PivotTables), Tableau, Python, pandas, R\n\nEMPLOYMENT\nStudent Assistant, Office of Campus Recreation, 09/2025 – present\n• Maintain monthly attendance reports for five recreation facilities.\n• Joined reservation and check-in data using SQL and checked missing student identifiers with the front desk team.\n• Created a Tableau dashboard to help supervisors compare evening traffic by location.\n\nCLASS PROJECTS\nNeighborhood grocery prices, Spring 2026\nCollected prices from weekly circulars over eight weeks. Cleaned inconsistent package sizes with Python and pandas, then calculated unit costs. Used R to summarize variation between stores. Presented the findings and sampling limitations to the class.\n\nWill need visa sponsorship after graduation.",
+    "role": "Data Analyst Intern",
+    "degree": "Bachelor's",
+    "major": "Statistics",
+    "graduation": "2028-06",
+    "skills": [
+      "SQL",
+      "Excel",
+      "Tableau",
+      "Python",
+      "pandas",
+      "R"
+    ],
+    "sponsorship": true,
+    "explicit_role": false
+  }
+]
