@@ -7,6 +7,7 @@ import { useJobDetail } from "./jobs/useJobDetail";
 import { JobDetailModal } from "./jobs/JobDetailModal";
 import { RecommendationPanel } from "./jobs/RecommendationPanel";
 import { ProfilePanel } from "./profile/ProfilePanel";
+import { ResumeImportWizard } from "./profile/ResumeImportWizard";
 import { CorpusReadinessNotice, DashboardHistory, DashboardPanel } from "./dashboard/DashboardPanel";
 
 const SERVER_STATUS_LABELS = {
@@ -43,12 +44,20 @@ export function App({ accountUserId = LOCAL_USER_ID, getAccessToken = null, onUn
   const { apiHealth, dashboard, corpusReadiness, busy, profile, profileStatus, selectedRun } = workspace;
   const details = useJobDetail(workspace.api);
   const editing = profile.showProfileEditor;
+  const importing = Boolean(profile.wizard);
   const labels = workspaceLabels(accountEmail, corpusReadiness);
   const heading = useRef(null);
 
   useEffect(() => {
     heading.current?.scrollIntoView?.({ block: "start" });
-  }, [editing, selectedRun]);
+  }, [editing, importing, selectedRun]);
+
+  if (profile.wizard) {
+    return (
+      <ResumeImportWizard key={profile.wizard.review.id} {...profile.wizard} busy={busy}
+        saveError={profileStatus?.type === "error" ? profileStatus.message : ""} />
+    );
+  }
 
   const panel = <ProfilePanel {...profile.panel} busy={busy || workspace.restoreFailed} />;
   return (

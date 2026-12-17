@@ -123,13 +123,6 @@ export function isProfileFact(suggestion) {
   return FACTS.has(suggestion.field);
 }
 
-export function remainingPreferences(review) {
-  const suggestions = Object.fromEntries(Object.entries(review.suggestions)
-    .map(([key, items]) => [key, items.filter((item) => !isProfileFact(item))])
-    .filter(([, items]) => items.length));
-  return Object.keys(suggestions).length ? { ...review, suggestions } : null;
-}
-
 export function acceptRemainingSuggestions(form, review) {
   const onlyFacts = form.ranking_version === "v4";
   if (!review.suggestions && !onlyFacts) return mergeParsedProfileForm(form, review.parsed_profile);

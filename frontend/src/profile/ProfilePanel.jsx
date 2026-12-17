@@ -43,7 +43,6 @@ export function ProfilePanel({
   onResumeAcceptSuggestion,
   onResumeSkipSuggestion,
   onResumeReplaceRoles,
-  onResumeSelectRoles,
   onResumeDismiss
 }) {
   function update(field, value) {
@@ -104,7 +103,8 @@ export function ProfilePanel({
           <CloudUpload size={28} />
           <div>
             <strong>Import resume</strong>
-            <span>Review suggestions from a PDF, DOCX, TXT or Markdown file.</span>
+            <span>{v4 ? "Review a PDF, DOCX, TXT or Markdown file one section at a time. Save at the end."
+              : "Review suggestions from a PDF, DOCX, TXT or Markdown file."}</span>
           </div>
           <ResumeUpload busy={busy} onUpload={onResumeUpload}>Choose resume</ResumeUpload>
         </section>
@@ -112,12 +112,10 @@ export function ProfilePanel({
           <legend className="sr-only">Profile information</legend>
           <ResumeImportReview
             key={resumeImport?.id}
-            v4={v4}
             resumeImport={resumeImport}
             projectCount={form.projects?.length}
             currentRoles={form.preferred_roles}
             onReplaceRoles={onResumeReplaceRoles}
-            onSelectRoles={onResumeSelectRoles}
             onAcceptAll={onResumeAcceptAll}
             onAcceptSuggestion={onResumeAcceptSuggestion}
             onSkipSuggestion={onResumeSkipSuggestion}

@@ -24,6 +24,51 @@ test("public preview, account dialog and mobile navigation", async ({ page }) =>
   await expect(page.getByLabel("Confirm password")).toBeVisible();
 });
 
+test("reviews all V4 sections and cancels without changing a new profile", async ({ page }) => {
+  await page.goto("/");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const heading = (name) => page.getByRole("heading", { name, level: 1, exact: true });
+  await page.getByRole("switch", { name: "Use V4 matching" }).click();
+  await page.locator("input[type=file]").setInputFiles({
+    name: "student.txt", mimeType: "text/plain",
+    buffer: Buffer.from([
+      "Seeking a Machine Learning Engineer Intern role in Seattle for Summer 2027.",
+      "No visa sponsorship required.",
+      "Education", "Example University", "Master of Science in Computer Science, Expected May 2028",
+      "Skills", "Python, SQL, Java, Git, PyTorch, React, Docker, PostgreSQL, TypeScript",
+      "Projects", "Campus Map", "- Built an accessible route planner with React and FastAPI."
+    ].join("\n"))
+  });
+  await expect(heading("Education")).toBeVisible();
+  await expect(page.getByLabel("Graduation month", { exact: true })).toHaveValue("2028-05");
+  await checkLayout(page, "v4-education");
+  await button("Continue").click();
+  await expect(heading("Skills")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "FastAPI" })).not.toBeChecked();
+  await checkLayout(page, "v4-skills");
+  await button("Continue").click();
+  await expect(heading("Experience")).toBeVisible();
+  await button("Edit Campus Map").click();
+  await page.getByLabel("Project title").fill("Campus routes");
+  await checkLayout(page, "v4-experience");
+  await button("Continue").click();
+  await expect(heading("Career goals")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "No sponsorship needed" })).not.toBeChecked();
+  await button("Skip step").click();
+  await expect(heading("Review changes")).toBeVisible();
+  await page.getByText("Campus routes", { exact: true }).click();
+  await expect(page.getByText(/Built an accessible route planner/)).toBeVisible();
+  await button("Edit Skills").click();
+  await page.setViewportSize({ width: 320, height: 740 });
+  await checkLayout(page, "v4-skills-small");
+  await page.getByRole("checkbox", { name: "FastAPI" }).check();
+  await button("Apply edits").click();
+  await expect(page.getByText("FastAPI", { exact: true }).filter({ visible: true })).toBeVisible();
+  await button("Cancel import").click();
+  await expect(page.getByLabel("Graduation month")).toHaveValue("");
+  await expect(button("Remove Python")).toHaveCount(0);
+});
+
 test("creates a profile, ranks sample jobs and tracks an application across reloads", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -125,9 +170,13 @@ test("opts into focused matching and confirms the resume goal before running V4"
   if (await version.getAttribute("aria-checked") !== "true") await version.click();
   const goals = page.getByLabel("Selected preferred roles").getByRole("button");
   for (let count = await goals.count(); count > 0; count--) await goals.first().click();
-  await expect(page.getByLabel("Visa sponsorship")).toBeVisible();
+  await page.getByLabel("Visa sponsorship").selectOption("unknown");
   await checkLayout(page, "v4-goals-mobile");
 
+  let writes = 0;
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && request.url().endsWith("/me/profile")) writes++;
+  });
   const parsed = page.waitForResponse((res) => res.url().endsWith("/me/profile/resume?version=v4") && res.request().method() === "POST");
   const resume = {
     name: "embedded.txt", mimeType: "text/plain",
@@ -138,19 +187,40 @@ test("opts into focused matching and confirms the resume goal before running V4"
   };
   await page.locator("input[type=file]").setInputFiles(resume);
   expect((await parsed).ok()).toBe(true);
-  await page.getByRole("button", { name: "Add profile details" }).click();
-  await expect(goals).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Skills", exact: true })).toBeVisible();
+  const skill = page.getByRole("checkbox", { name: "C++", exact: true });
+  await expect(skill).toBeChecked();
+  await checkLayout(page, "v4-resume-skills-mobile");
+  await skill.uncheck();
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await next.click();
+  await expect(page.getByRole("heading", { name: "Career goals", exact: true })).toBeVisible();
   const role = "Embedded Software Engineering Intern";
+  const target = page.getByRole("checkbox", { name: role, exact: true });
   await expect(page.getByRole("checkbox", { name: "Software Engineering Intern", exact: true })).toHaveCount(0);
-  await page.getByRole("checkbox", { name: role, exact: true }).check();
+  await expect(target).not.toBeChecked();
+  await target.check();
+  // A fresh profile also gets these suggestions. Existing values are filtered out.
+  for (const name of ["Software", "Summer 2027"]) {
+    const option = page.getByRole("checkbox", { name, exact: true });
+    if (await option.isVisible()) await option.check();
+  }
+  await checkLayout(page, "v4-resume-goals-mobile");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(skill).not.toBeChecked();
+  await skill.check();
+  await next.click();
+  await expect(target).toBeChecked();
+  await page.getByRole("button", { name: "Review changes", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Review changes", exact: true })).toBeVisible();
   await checkLayout(page, "v4-resume-review-mobile");
-  await page.getByRole("button", { name: "Use selected roles" }).click();
-  await expect(goals).toHaveCount(1);
-  await page.getByLabel("Visa sponsorship").selectOption("unknown");
+  expect(writes).toBe(0);
   const saved = page.waitForResponse((res) => res.url().endsWith("/me/profile") && res.request().method() === "PUT");
-  await page.getByRole("button", { name: "Save profile" }).click();
+  await page.getByRole("button", { name: "Save profile", exact: true }).click();
   const profile = await (await saved).json();
+  expect(writes).toBe(1);
   expect(profile.ranking_version).toBe("v4");
+  expect(profile.extracted_skills.map((item) => item.toLowerCase())).toContain("c++");
   expect(profile.preferred_roles.map((item) => item.toLowerCase())).toEqual([role.toLowerCase()]);
   expect(profile.sponsorship_status).toBe("unknown");
   await page.reload();
@@ -161,8 +231,9 @@ test("opts into focused matching and confirms the resume goal before running V4"
 
   // Re-importing the same document must leave the single target intact.
   await page.locator("input[type=file]").setInputFiles(resume);
-  await page.getByRole("button", { name: "Keep current roles" }).click();
-  await page.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await page.getByRole("button", { name: "Return to profile", exact: true }).click();
+  await edit.click();
+  expect(writes).toBe(1);
   await expect(goals).toHaveCount(1);
 
   // The sample corpus has ML openings. Broaden the search by hand and

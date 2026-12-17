@@ -1,0 +1,61 @@
+.wi-skills { overflow-wrap: anywhere; }
+.wi-skills-bar, .wi-skills-actions, .wi-skills-options, .wi-skills-entry > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wi-skills-bar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.wi-skills-bar strong { font-size: 15px; }
+.wi-skills-actions { flex-wrap: wrap; gap: 2px 12px; }
+.wi-skills-actions .wi-link { min-height: 32px; font-size: 13px; padding: 2px 0; }
+.wi-skills-actions svg.lucide { width: 14px; height: 14px; }
+.wi-skills-group { margin-top: 22px; }
+.wi-skills-group h3 { font-size: 15px; margin-bottom: 10px; letter-spacing: -.01em; }
+.wi-skills-options { flex-wrap: wrap; }
+.wi-skills-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  min-height: 38px;
+  max-width: 100%;
+  border: 1px solid #cbdad6;
+  border-radius: 24px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.wi-skills-options input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--green);
+}
+.wi-skills-options label:has(:checked) {
+  background: var(--mint);
+  border-color: #a3d6c5;
+  color: #075e4e;
+}
+.wi-skills-options label:hover { border-color: var(--green); }
+.wi-skills-options label:has(:focus-visible) { outline: 3px solid #29a98c; outline-offset: 2px; }
+.wi-skills details { margin-top: 12px; font-size: 13px; }
+.wi-skills summary { padding-block: 5px; }
+.wi-skills-existing p { margin-top: 4px; }
+.wi-skills-evidence dl { margin-top: 6px; padding-inline: 14px; border-radius: 10px; background: #f5f8f7; }
+.wi-skills-evidence dl div { display: grid; grid-template-columns: 32% 1fr; gap: 12px; padding: 9px 0; }
+.wi-skills-evidence dl div + div { border-top: 1px solid var(--line); }
+.wi-skills-evidence dt { color: var(--ink); font-weight: 650; }
+.wi-skills-evidence dd { color: var(--muted); }
+.wi-skills-entry { margin-top: 22px; display: grid; gap: 7px; }
+.wi-skills-entry input { flex: 1; }
+.wi-skills-entry button { flex: none; min-height: 44px; }
+@media (max-width: 500px) {
+  .wi-skills-actions { justify-content: space-between; width: 100%; }
+  .wi-skills-actions .wi-link { min-height: 38px; gap: 4px; }
+  .wi-skills-options label { min-height: 42px; }
+}

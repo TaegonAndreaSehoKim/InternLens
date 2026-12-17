@@ -54,9 +54,11 @@ V3 is the default. In the profile editor, turn on **Role-focused matching** befo
 .\.venv\Scripts\python.exe scripts\run_demo.py --live --v4
 ```
 
-1. Select **Choose resume** to review a TXT, Markdown, PDF or DOCX file up to 5 MiB, or enter details manually. **Add profile details** accepts education, skills and experience. Review preferences and visa sponsorship separately.
-2. Check the goals you want and choose **Use selected roles**. If you already have goals, keep them, add to them or replace them. You can also enter **Machine Learning Engineer Intern** under **Preferred roles** to try the sample jobs.
-3. Choose **Save profile → Find matches**. V4 allows partial profiles. Leaving goals empty starts exploration without A grades. With goals selected, expand the counts under **Targeted search** to see direct matches, eligibility conflicts and filtered postings. Optionally enable **Include related roles in a separate group** in the profile editor, save and run again.
+1. Select **Choose resume** or **Import resume** to upload a TXT, Markdown, PDF or DOCX file up to 5 MiB. V4 shows only sections with new suggestions. You can also fill in the profile manually.
+2. Review **Education**, **Skills** and **Experience**. Existing education entries stay in place until you change them. High-confidence skills start selected. Edit project cards or deselect them. **Skip step** excludes that section. **Back** lets you revisit choices.
+3. In **Career goals**, check only preferences you want to change. You can add to or replace existing roles. To try the sample jobs, add **Machine Learning Engineer Intern**. Sponsorship changes require an explicit choice.
+4. In **Review changes**, use **Edit** to revisit any section. **Cancel import** returns to your original form. **Save profile** saves your selections along with any earlier edits in that form. Reloading during review discards import selections.
+5. Choose **Find matches** or **Explore internships**. V4 allows partial profiles. Leaving goals empty starts exploration without A grades. With goals selected, expand the counts under **Targeted search** to see direct matches, eligibility conflicts and filtered postings. Optionally enable **Include related roles in a separate group** in the profile editor, save and run again.
 
 Save before reloading to retain projects, background and work eligibility details. For a return to V3, close any open resume review, turn off **Role-focused matching**, complete the required fields and save. Run **Find matches** again. Previously saved results retain their original assessments. See [ranking logic](../architecture/ranking_logic.md#v4-preview).
 

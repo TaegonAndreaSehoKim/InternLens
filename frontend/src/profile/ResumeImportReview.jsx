@@ -1,7 +1,5 @@
-import { useState } from "react";
 import { titleCase } from "../format";
-import { addCsvItems, MAX_PROJECTS, projectKey } from "./profileForm";
-import { isProfileFact } from "./resume";
+import { MAX_PROJECTS, projectKey } from "./profileForm";
 import { ProjectDetails } from "./ProjectList";
 
 function resumeSuggestionLabel(suggestion) {
@@ -25,48 +23,9 @@ function resumeSuggestionQuality(suggestion) {
   return `${titleCase(suggestion.confidence ?? "unknown")} confidence${source}`;
 }
 
-function ResumeGoals({ currentRoles, choices, onSelect }) {
-  const [selected, setSelected] = useState([]);
-  const existing = Boolean(currentRoles?.trim());
-  const withAdditions = addCsvItems(currentRoles ?? "", selected);
-  const replacement = addCsvItems("", selected);
-  return (
-    <div className="resume-goals" role="group" aria-label="Review search goals">
-      <h3>Choose search goals</h3>
-      <p>{existing ? `Current roles · ${currentRoles}` : "You’re exploring all roles."}</p>
-      {choices.map((item) => (
-        <label key={item.value}>
-          <input type="checkbox" checked={selected.includes(item.value)} aria-label={item.value}
-            onChange={(event) => setSelected(event.target.checked
-              ? [...selected, item.value] : selected.filter((name) => name !== item.value))} />
-          <span>{item.value}{item.evidence?.[0] && <small>{item.evidence[0]}</small>}</span>
-        </label>
-      ))}
-      {selected.length > 0 && existing && (
-        <div aria-live="polite">
-          <p><b>Add</b> · {withAdditions}</p>
-          <p><b>Replace</b> · {replacement}</p>
-        </div>
-      )}
-      <div className="resume-review-actions">
-        <button type="button" onClick={() => onSelect("keep", [])}>
-          {existing ? "Keep current roles" : "Keep exploring"}
-        </button>
-        <button type="button" disabled={!selected.length} onClick={() => onSelect("add", selected)}>
-          {existing ? "Add selected" : "Use selected roles"}
-        </button>
-        {existing && (
-          <button type="button" disabled={!selected.length} onClick={() => onSelect("replace", selected)}>
-            Replace current roles
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
+// Inline review remains available to V3 profiles.
 export function ResumeImportReview({
-  resumeImport, projectCount = 0, currentRoles, onReplaceRoles, onSelectRoles, v4 = false,
+  resumeImport, projectCount = 0, currentRoles, onReplaceRoles,
   onAcceptAll, onAcceptSuggestion, onSkipSuggestion, onDismiss
 }) {
   if (!resumeImport) {
@@ -79,8 +38,7 @@ export function ResumeImportReview({
     education: "Education", target_term: "Internship term", profile_flags: "Profile flags"
   };
   const suggestions = resumeImport.suggestions ?? {};
-  const hasFacts = Object.values(suggestions).flat().some(isProfileFact);
-  const first = v4 || onReplaceRoles ? ["preferred_roles"] : [];
+  const first = onReplaceRoles ? ["preferred_roles"] : [];
   const groups = [...new Set([...first, ...Object.keys(labels), ...Object.keys(suggestions)])]
     .filter((key) => suggestions[key]?.length)
     .map((key) => ({ key, label: labels[key] ?? titleCase(key), suggestions: suggestions[key] }));
@@ -105,24 +63,17 @@ export function ResumeImportReview({
       <div className="resume-review-heading">
         <div>
           <strong>Review imported suggestions</strong>
-          <span>{v4 ? "Add education, skills and experience together. Confirm roles, preferences and sponsorship separately." :
-            "Review each excerpt before adding it. Accept all includes every remaining project and suggestion."}</span>
+          <span>Review each excerpt before adding it. Accept all includes every remaining project and suggestion.</span>
           <span>Save your profile to keep your selections. The full resume stays out of your profile.</span>
           {tooManyProjects && <p role="alert">Keep up to {MAX_PROJECTS} projects. Skip extras before adding the rest.</p>}
         </div>
         <div className="resume-review-actions">
-          {(!v4 || hasFacts) && (
-            <button type="button" disabled={tooManyProjects} onClick={onAcceptAll}>
-              {v4 ? "Add profile details" : "Accept all"}
-            </button>
-          )}
+          <button type="button" disabled={tooManyProjects} onClick={onAcceptAll}>Accept all</button>
           <button type="button" onClick={onDismiss}>Dismiss</button>
         </div>
       </div>
       <div className="resume-suggestion-groups">
-        {groups.map((group) => v4 && group.key === "preferred_roles" ? (
-          <ResumeGoals key={group.key} currentRoles={currentRoles} choices={group.suggestions} onSelect={onSelectRoles} />
-        ) : (
+        {groups.map((group) => (
           <div className="resume-suggestion-group" key={group.key}>
             <h3>{group.label}</h3>
             {group.key === "preferred_roles" && currentRoles?.trim() && onReplaceRoles && (

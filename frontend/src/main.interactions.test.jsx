@@ -356,41 +356,126 @@ describe("V4 matching preview", () => {
   const profile = { ...candidate, ranking_version: "v4", sponsorship_status: "unknown" };
   const resume = { suggestions: {
     preferred_roles: goals.map((value) => ({ value, field: "preferred_roles" })),
-    extracted_skills: [{ field: "extracted_skills", value: "Selenium" }],
+    extracted_skills: [{ field: "extracted_skills", value: "Selenium", confidence: "high" }],
     profile_flags: [
-      { field: "sponsorship_status", value: "required" },
-      { field: "target_term", value: "Summer 2027" }
+      { field: "sponsorship_status", value: "required", confidence: "high" },
+      { field: "target_term", value: "Summer 2027", confidence: "high" }
     ]
   } };
 
+  const button = (name) => screen.getByRole("button", { name });
+  const choice = (name) => screen.getByRole("checkbox", { name });
+  const profileWrites = (fetchMock) => fetchMock.mock.calls
+    .filter(([url, options]) => url.endsWith("/me/profile") && options.method === "PUT")
+    .map(([, request]) => JSON.parse(request.body));
+
+  async function startImport(user, firstStep) {
+    await user.upload(document.querySelector("input[type=file]"), new File(["Sample"], "resume.txt"));
+    await screen.findByRole("heading", { name: firstStep });
+    expect(screen.queryByRole("button", { name: "Save profile" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: job.title })).toBeNull();
+  }
+
   async function saveProfile(user, fetchMock) {
-    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await user.click(button("Save profile"));
     await screen.findByText("Profile saved. Dashboard is ready.");
-    const [, request] = fetchMock.mock.calls.find(([url, options]) => url.endsWith("/me/profile") && options.method === "PUT");
-    return JSON.parse(request.body);
+    return profileWrites(fetchMock).at(-1);
   }
 
   it.each([
-    ["Keep current roles", candidate.preferred_roles],
-    ["Add selected", [...candidate.preferred_roles, goals[0]]],
-    ["Replace current roles", [goals[0]]]
-  ])("keeps suggested roles unselected until the user decides to %s", async (action, expected) => {
+    ["keep", candidate.preferred_roles],
+    ["add", [...candidate.preferred_roles, goals[0]]],
+    ["replace", [goals[0]]]
+  ])("previews skills before asking how to update roles (%s)", async (action, expected) => {
     const { user, fetchMock } = await openWorkspace({ profile, resume });
-    await user.upload(document.querySelector("input[type=file]"), new File(["Sample"], "resume.txt"));
-    const goal = await screen.findByRole("checkbox", { name: goals[0] });
-    expect(goal.checked).toBe(false);
-    expect(screen.getByRole("button", { name: "Add selected" }).disabled).toBe(true);
+    await startImport(user, "Skills");
     expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/me/profile/resume?version=v4"))).toBe(true);
-    await user.click(goal);
-    await user.click(screen.getByRole("button", { name: "Add profile details" }));
-    expect(screen.queryByRole("button", { name: "Remove " + goals[0] })).toBeNull();
-    expect(screen.getByLabelText("Visa sponsorship").value).toBe("unknown");
-    expect(screen.getByLabelText("Target term").value).toBe("");
-    await user.click(screen.getByRole("button", { name: action }));
+    expect(choice("Selenium").checked).toBe(true);
+    expect(screen.queryByRole("checkbox", { name: goals[0] })).toBeNull();
+    await user.click(button("Continue"));
+    expect(screen.getByRole("heading", { name: "Career goals" })).toBeTruthy();
+    for (const name of [...goals, "Needs sponsorship", "Summer 2027"]) {
+      expect(choice(name).checked).toBe(false);
+    }
+    if (action !== "keep") await user.click(choice(goals[0]));
+    if (action === "replace") await user.click(screen.getByRole("radio", { name: "Replace current roles" }));
+    await user.click(button("Review changes"));
+    expect(screen.getByRole("heading", { name: "Review changes" })).toBeTruthy();
+    expect(profileWrites(fetchMock)).toEqual([]);
     expect(await saveProfile(user, fetchMock)).toMatchObject({
-      ranking_version: "v4", preferred_roles: expected, sponsorship_status: "unknown",
+      ranking_version: "v4", preferred_roles: expected, sponsorship_status: "unknown", target_term: "",
       extracted_skills: [...candidate.extracted_skills, "Selenium"]
     });
+    expect(profileWrites(fetchMock)).toHaveLength(1);
+  });
+
+  it("cancels a review without changing preexisting profile edits or the browser draft", async () => {
+    const { user, fetchMock } = await openWorkspace({ profile, resume });
+    await user.click(button("Edit profile"));
+    await user.type(screen.getByLabelText("Target term"), "Fall 2027");
+    await user.selectOptions(screen.getByLabelText("Visa sponsorship"), "not_required");
+    const before = readStoredState("account-a");
+    expect(before.form.target_term).toBe("Fall 2027");
+    await startImport(user, "Skills");
+    await user.click(button("Continue"));
+    await user.click(choice(goals[0]));
+    await user.click(choice("Summer 2027"));
+    await user.click(choice("Needs sponsorship"));
+    await user.click(button("Review changes"));
+    expect(readStoredState("account-a")).toEqual(before);
+    await user.click(button("Cancel import"));
+    expect(screen.getByLabelText("Target term").value).toBe("Fall 2027");
+    expect(screen.getByLabelText("Visa sponsorship").value).toBe("not_required");
+    expect(screen.queryByRole("button", { name: "Remove Selenium" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove " + goals[0] })).toBeNull();
+    expect(readStoredState("account-a")).toEqual(before);
+    expect(profileWrites(fetchMock)).toEqual([]);
+  });
+
+  it("keeps skipped steps and reviewed projects intact through navigation and a failed save", async () => {
+    const project = { title: "Automation", text: "Built a test runner.", skills: ["Selenium"] };
+    const { user, fetchMock } = await openWorkspace({ profile, resume: {
+      projects: [project], parsed_profile: { resume_text: "Private upload" },
+      suggestions: { ...resume.suggestions, majors: [{ field: "majors", value: "Statistics", confidence: "high" }] }
+    } });
+    await startImport(user, "Education");
+    await user.click(button("Skip step"));
+    await user.click(button("Continue"));
+    expect(screen.getByRole("heading", { name: "Experience" })).toBeTruthy();
+    await user.click(button("Edit Automation"));
+    await user.type(screen.getByLabelText("Project title"), " suite");
+    await user.click(button("Continue"));
+    await user.click(choice("Needs sponsorship"));
+    await user.click(button("Back"));
+    expect(choice("Automation suite").checked).toBe(true);
+    await user.click(button("Continue"));
+    expect(choice("Needs sponsorship").checked).toBe(true);
+    await user.click(button("Review changes"));
+    expect(profileWrites(fetchMock)).toEqual([]);
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({ detail: "Save failed" }) });
+    await user.click(button("Save profile"));
+    await screen.findByText(/Save failed/);
+    expect(screen.getByRole("heading", { name: "Review changes" })).toBeTruthy();
+    expect(readStoredState("account-a").form).toBeUndefined();
+    const saved = await saveProfile(user, fetchMock);
+    expect(profileWrites(fetchMock)).toEqual([saved, saved]);
+    expect(saved).toMatchObject({
+      majors: candidate.majors, resume_text: candidate.resume_text, projects: [{ ...project, title: "Automation suite" }],
+      sponsorship_status: "required", sponsorship_need: true, extracted_skills: [...candidate.extracted_skills, "Selenium"]
+    });
+  });
+
+  it("returns to the saved profile without a PUT when every suggestion already matches", async () => {
+    const { user, fetchMock } = await openWorkspace({ profile, resume: { suggestions: {
+      preferred_roles: [{ field: "preferred_roles", value: candidate.preferred_roles[0] }],
+      extracted_skills: [{ field: "extracted_skills", value: "python", confidence: "high" }]
+    } } });
+    await user.upload(document.querySelector("input[type=file]"), new File(["Sample"], "resume.txt"));
+    await screen.findByRole("button", { name: "Return to profile" });
+    expect(screen.queryByRole("button", { name: "Save profile" })).toBeNull();
+    await user.click(button("Return to profile"));
+    expect(screen.getByRole("heading", { name: "Saved candidate" })).toBeTruthy();
+    expect(profileWrites(fetchMock)).toEqual([]);
   });
 
   it("allows partial profiles and exploration after opting in", async () => {

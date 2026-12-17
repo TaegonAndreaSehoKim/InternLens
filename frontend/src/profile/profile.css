@@ -120,7 +120,7 @@
   gap: 14px;
   margin-bottom: 20px;
 }
-.matching-version small, .resume-goals small, .draft-note { display: block; font-weight: 450; }
+.matching-version small, .draft-note { display: block; font-weight: 450; }
 .matching-version strong + span {
   font-size: 12px;
   font-weight: 650;
@@ -150,18 +150,6 @@
 .matching-version [aria-checked="true"] span { justify-content: flex-end; background: var(--green); }
 .search-goals { overflow-wrap: anywhere; margin: 0 0 24px; border-bottom: 1px solid var(--line); padding-bottom: 24px; }
 .search-goals .form-grid { gap: 12px; }
-.resume-goals {
-  padding: 16px;
-  background: #f6faf9;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  margin: 16px auto;
-  overflow-wrap: anywhere;
-}
-.resume-goals p { font-size: 14px; margin-block: 6px; }
-.resume-goals label { display: flex; align-items: start; gap: 10px; padding-block: 8px; cursor: pointer; }
-.resume-goals label input { margin: 3px 0 0; width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--green); }
-.resume-goals .resume-review-actions { justify-content: flex-start; gap: 8px; margin-top: 12px; }
 .v4-profile-quality p { margin-block: 8px; }
 .v4-profile-quality p.eyebrow { color: var(--green); margin-top: 0; font-size: 13px; }
 .v4-profile-quality .quality-list { gap: 10px; margin-bottom: 8px; }
@@ -169,5 +157,4 @@
 @media (max-width: 560px) {
   .matching-version { gap: 8px; }
   .matching-version strong + span { margin-left: 0; }
-  .resume-goals .resume-review-actions button { flex: 1 1 100%; }
 }

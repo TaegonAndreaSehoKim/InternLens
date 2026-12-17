@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { addCsvItems, defaultProfile, draftFields, profilePayload, profileQuality, profileToForm } from "./profileForm";
 import {
-  acceptRemainingSuggestions, applyResumeSuggestionToForm, prepareReview, remainingPreferences, removeResumeSuggestion
+  acceptRemainingSuggestions, applyResumeSuggestionToForm, prepareReview, removeResumeSuggestion
 } from "./resume";
 
 function useCatalog(api, enabled) {
@@ -56,8 +56,8 @@ export function useProfile(api, storedState, runTask, loadDashboard, setProfileS
     setResumeImport(null);
   }
 
-  async function persistProfile() {
-    const payload = profilePayload(form);
+  async function persistProfile(next = form) {
+    const payload = profilePayload(next);
     const savedProfile = await api("/me/profile", {
       method: "PUT",
       body: JSON.stringify(payload)
@@ -75,8 +75,8 @@ export function useProfile(api, storedState, runTask, loadDashboard, setProfileS
     }
   }
 
-  function saveProfile() {
-    return runTask(persistProfile, { successMessage: "Profile saved. Dashboard is ready." });
+  function saveProfile(next) {
+    return runTask(() => persistProfile(next), { successMessage: "Profile saved. Dashboard is ready." });
   }
 
   async function uploadResume(file) {
@@ -93,8 +93,12 @@ export function useProfile(api, storedState, runTask, loadDashboard, setProfileS
       setResumeImport({
         id: ++uploadId.current,
         ...prepareReview(data, form.projects),
+        warnings: data.warnings ?? [],
         canReplaceRoles: Boolean(form.preferred_roles.trim())
       });
+      // The V4 review owns a temporary draft. Cancel returns to the same
+      // editor or saved profile without touching form or browser storage.
+      if (v4) return;
       setProfileEditorOpen(true);
       setProfileStatus({
         type: "success",
@@ -125,33 +129,17 @@ export function useProfile(api, storedState, runTask, loadDashboard, setProfileS
     setProfileStatus({ type: "success", message: "Target roles replaced in your draft. Save your profile to keep the changes." });
   }
 
-  function selectResumeRoles(mode, roles) {
-    if (mode !== "keep" && roles.length) {
-      setForm((current) => ({
-        ...current,
-        preferred_roles: addCsvItems(mode === "replace" ? "" : current.preferred_roles, roles)
-      }));
-    }
-    setResumeImport((current) => ({
-      ...current, suggestions: { ...current.suggestions, preferred_roles: [] }
-    }));
-    setProfileStatus({ type: "success", message: mode === "keep"
-      ? "Search preferences kept." : "Search goals updated. Save your profile to use them." });
-  }
-
   function acceptAllResumeSuggestions() {
     if (!resumeImport) {
       return;
     }
     setForm((current) => acceptRemainingSuggestions(current, resumeImport));
-    const remaining = v4 ? remainingPreferences(resumeImport) : null;
-    setResumeImport(remaining);
-    setProfileStatus({ type: "success", message: remaining
-      ? "Profile details added. Choose which search preferences to change."
-      : "Resume suggestions added. Review and save the profile." });
+    setResumeImport(null);
+    setProfileStatus({ type: "success", message: "Resume suggestions added. Review and save the profile." });
   }
 
   function dismissResumeImport() {
+    if (v4) setProfileStatus(null);
     setResumeImport(null);
   }
 
@@ -169,17 +157,19 @@ export function useProfile(api, storedState, runTask, loadDashboard, setProfileS
 
   return {
     form, draft, profileState, quality, restoreProfile, addSkillToProfile, showProfileEditor,
+    wizard: v4 && resumeImport ? {
+      review: resumeImport, base: form, profileState, catalog, onSave: saveProfile, onCancel: dismissResumeImport
+    } : null,
     panel: {
       form, setForm, profileState, quality, resumeImport, catalog, isEditing: showProfileEditor,
       onEditProfile: () => setProfileEditorOpen(true),
       onCancel: discard,
-      onSubmit: saveProfile,
+      onSubmit: () => saveProfile(),
       onResumeUpload: uploadResume,
       onResumeAcceptAll: acceptAllResumeSuggestions,
       onResumeAcceptSuggestion: acceptResumeSuggestion,
       onResumeSkipSuggestion: skipResumeSuggestion,
       onResumeReplaceRoles: resumeImport?.canReplaceRoles ? replaceResumeRoles : undefined,
-      onResumeSelectRoles: selectResumeRoles,
       onResumeDismiss: dismissResumeImport
     }
   };
